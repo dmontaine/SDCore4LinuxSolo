@@ -1,6 +1,6 @@
 {
  "chunk_count": 4238,
- "development": "the changelog's 'Next release - in progress' section is part of this tree",
+ "development": "the changelog's 'After <release> - in progress' section is part of this tree",
  "gaps": {
   "basic_names_without_a_docs_syntax_line": []
  },
@@ -12,7 +12,7 @@
   },
   "basic.function": {
    "chunks": 230,
-   "sha256": "5fc446b8dfbf04c7f37b8dca779e29aa09a20c7daed2a5286225e028db16904f"
+   "sha256": "14a15e67fbea4f9a0b3705a1150166c0c0ce9c6ef61169e66ea1b6ac84021f3d"
   },
   "basic.internal": {
    "chunks": 37,
@@ -32,7 +32,7 @@
   },
   "basic.statement": {
    "chunks": 203,
-   "sha256": "ffa9762ab1b01b48cc82147037322e93c213e3c3f22571a8ea84b1ae39e68962"
+   "sha256": "a54d5e6b509b4343a96d2556e22c3a1ede00f8ca5e5b3a8217d111b0023ce720"
   },
   "core.digest": {
    "chunks": 5,
@@ -92,7 +92,7 @@
   },
   "sys.releases": {
    "chunks": 1,
-   "sha256": "2f9f90a4bcf33456415fb858ab3cb7b26ae91d472d529a6495a6f46e0894867e"
+   "sha256": "5132de6184539895c80d0a16a2a33a68047eb1c53fabb17f32eca25ac6caeb97"
   },
   "tcl.keyword": {
    "chunks": 214,
@@ -100,7 +100,7 @@
   },
   "tcl.verb": {
    "chunks": 213,
-   "sha256": "7a711ed7379c056fa9a8b2d42a2444ae91b162d86751a6af4adf1b6252b05108"
+   "sha256": "b3015198459d8c96e9d80f2d77ecbee309f8d9dab6da5db8d844320f8b7e995b"
   },
   "tcl.verb+keyword": {
    "chunks": 4,
@@ -142,11 +142,11 @@
    "words": 625
   },
   "index.json": {
-   "sha256": "58cd8eeff8f038a50e2ec21fd2daa9dc9df0420a929e894f1ea83430258b29ab"
+   "sha256": "1146149f1ee6ef92ccab3710075521485e81248a2609e215dcf478c7562f7fe2"
   },
   "reference/basic-functions.md": {
    "chunks": 267,
-   "sha256": "423915f8b4ca9b1c241f35164493279a8e8d53d47284e042e64b62db02397db5",
+   "sha256": "ad6437ef17286f555d1147d9d23aaeaf43ba6409cf348abdb93444a037997731",
    "words": 4463
   },
   "reference/basic-modes.md": {
@@ -156,7 +156,7 @@
   },
   "reference/basic-statements.md": {
    "chunks": 270,
-   "sha256": "b90a080a9ec6af655ae93ce3af113909adddbbf773ad8486c4e44d8d16f236de",
+   "sha256": "2bde65ec72aa7277de25075fe21be8af9a076d7c731031d19a812cc5a865400b",
    "words": 6030
   },
   "reference/dictionaries.md": {
@@ -176,8 +176,8 @@
   },
   "reference/system.md": {
    "chunks": 59,
-   "sha256": "082327520633dfdfaa646dda803fc53b20eea114380ee0ddc4322916d38eeb45",
-   "words": 1127
+   "sha256": "c4179e89bb09ae1a7659ca13ceb8e7809ce302972a4fbd45df24ecfe207145e6",
+   "words": 1137
   },
   "reference/tcl-keywords.md": {
    "chunks": 214,
@@ -186,7 +186,7 @@
   },
   "reference/tcl-verbs.md": {
    "chunks": 217,
-   "sha256": "589b6d1e19f5e44f9191106ad62cd565f6532c0443301fedd4cd10183b4ec2a9",
+   "sha256": "559adf8de2bfd952ec77a96f88f3b965a9d49498ee62261d27ae1c47ba98bc84",
    "words": 9993
   },
   "reference/voc.md": {

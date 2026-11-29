@@ -2085,7 +2085,7 @@ clause of `loop`: `loop` … `while` *condition* … `repeat`
 - docs: `User/markdown/05c-sd-basic-json-and-collection-files.md` line 124
 
 ### basic:stmt:writelist
-> kind=basic.statement tier=reference since=next src=sdsys/gpl.bp/bcomp:469#485929b1 src2=docs:tools/syntax-shapes.txt:372#1aabc509
+> kind=basic.statement tier=reference since=LS2.0-0 src=sdsys/gpl.bp/bcomp:469#485929b1 src2=docs:tools/syntax-shapes.txt:372#1aabc509
 
 `writelist` *array* `to` *name* — `on` may stand for `to`
 
