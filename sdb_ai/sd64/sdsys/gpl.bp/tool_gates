@@ -19,6 +19,7 @@
 *               140 by 43 they are exactly the boxes the page has always drawn; in a larger window every box takes the extra columns and the box about the cursor's row the extra
 *               rows, and a resize is followed (refresh, the rectangles again, the page drawn again).  Every position on the page is now relative to its pane.
 * 22 Nov 26 dm  Carried from SD Core (68856fc1), S.300: the status line shows the verb's last message whole ($tk_capt), not only the last of its lines.
+* 29 Nov 26 dm  S.314, the owner: "drop the typed names" - a gate is turned on by Run in its box; the gate's name is not typed.
 * END-HISTORY
 *
 * START-DESCRIPTION:
@@ -37,8 +38,8 @@
 *
 *   THE PAGE CHANGES NOTHING ITSELF AND PROBES NOTHING.  What it shows it asks the kernel (kernel(K$SH, -1), K$OS.EXEC, K$NET), the register (accounts/sduser, the administrator only) and the AI helper's
 *   status (K$AI.STATUS); it never tries an operation to learn whether it works.  Enter builds ONE sentence from a table that is in this program (set.os.access sh on, set.os.access os off, set.net.access on,
-*   set.ai gate on ...), shows it with its effect in a box answered Run or Cancel (Cancel is what Enter chooses) and runs it through $tk_run, which allows only these three commands.  Turning ON a gate asks
-*   for the gate's name to be typed, because every gate here reaches beyond SD.  Each verb asks for the administrator itself and writes its own audit line.  After the command it reads again and shows the
+*   set.ai gate on ...), shows it with its effect in a box answered Run or Cancel (Cancel is what Enter chooses) and runs it through $tk_run, which allows only these three commands.  Turning ON a gate says
+*   in the box that it reaches beyond SD, as every gate here does (no name is typed, S.314).  Each verb asks for the administrator itself and writes its own audit line.  After the command it reads again and shows the
 *   verb's own words; a cell is never changed on the page's say-so.  A change does not reach a session that is already running (the gates are loaded at sign-on); the AI's gate is looked at by the helper at each request.
 *
 * END-DESCRIPTION
@@ -456,18 +457,16 @@ change:
    on.now = (gset<k> = 1)
    sent = (if on.now then gcmd.off<k> else gcmd.on<k>)
    el = ''
-   typed = ''
    if on.now then
       el<-1> = 'OFF - ' : gti<k> : ': this account will no longer be able to ' : gall<k> : '.'
       el<-1> = 'It will still be able to ' : gstill<k> : '.'
    end else
       el<-1> = 'ON  - ' : gti<k> : ': this account will be able to ' : gall<k> : '.'
       el<-1> = 'A gate that is off as delivered is being turned ON.  Leaving it off is the tighter choice; you decide.'
-      el<-1> = 'This gate reaches beyond SD, so its name has to be typed.'
-      typed = gids<k>
+      el<-1> = 'This gate reaches beyond SD.'
    end
    el<-1> = 'A running session is not changed.  A change reaches you: ' : gwhen<k> : '.'
-   call $tk_confirm(sent, el, typed, res, cmsg)
+   call $tk_confirm(sent, el, '', res, cmsg)
    if res = 'run' then
       call $tk_run(allow, sent, out, st, err)
       if err # '' then

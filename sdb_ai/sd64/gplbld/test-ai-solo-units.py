@@ -244,9 +244,14 @@ def checks(s, run_print=True):
        and "trim(out<1>)[1, 7] # 'error: '" in set_b, "")
     ck("P1 the page is the administrator's (the toolkit's 'admin' profile), runs only SET.AI through $tk_runx, never modify.account, never $tk_gates and never $tk_run",
        "$tk_open('tool.ai', 'admin'" in page and "allow.set = 'set.ai'" in page and "modify.account" not in page and "$tk_gates" not in page and "call $tk_run(" not in page and page.count("call $tk_runx(allow.set, ") == page.count("call $tk_runx("), "")
-    ck("P2 every change goes through $tk_confirm before it runs, and turning the gate ON asks for the word ai to be typed, OFF asks for none",
-       ordered(page, "confirm.and.run:", "call $tk_confirm(sent, el, typed, res, cmsg)", "if res = 'run' then", "call $tk_runx(allow.set, sent, out, st, err)")
-       and ordered(page, "toggle.gate:", "sent = 'set.ai gate '", "typed = ''", "typed = 'ai'", "gosub confirm.and.run"), "")
+    # 29 Nov 26 (SD Core S.314, the owner: "drop the typed names"): P2 held that turning the gate ON wanted the word ai typed; it now holds that no name is typed anywhere on the page
+    ck("P2 every change goes through $tk_confirm before it runs, and Run in that box is the one step (S.314): every $tk_confirm call passes '' as its third argument, nothing assigns or names typed, "
+       "and the page says Enter acts 'after a box', never that you type a word",
+       ordered(page, "confirm.and.run:", "call $tk_confirm(sent, el, '', res, cmsg)", "if res = 'run' then", "call $tk_runx(allow.set, sent, out, st, err)")
+       and ordered(page, "toggle.gate:", "sent = 'set.ai gate '", "gosub confirm.and.run")
+       and all(a.strip() == "''" for a in re.findall(r"call \$tk_confirm\([^,]*,[^,]*,([^,]*),", page)) and len(re.findall(r"call \$tk_confirm\(", page)) == 2
+       and not re.search(r"\btyped\b", page)
+       and "Enter makes it the provider in use (after a box).'" in page and "Enter turns it on (after a box; at the next request).'" in page and "you type" not in page, "")
     ck("P3 the page says what Solo's helper cannot promise: the ON confirmation names that Solo runs the helper as the user", "Solo runs the AI helper as you" in page, "")
     ck("P4 the Account box is one row, read from the helper's status (no register, no $tk_gates), and the gate shows off when the helper cannot be reached",
        "read.accounts:" in page and "an = 1" in page and "if hj{'gate'} then ast = 1" in page and "openpath @sdsys:@ds:'accounts'" not in page, "")
@@ -304,7 +309,11 @@ MUTANTS = [
     ("the audit line comes after the connection", "op_ai.c", "  audit_message(audit);\n", "", "K4"),
     ("a program that is not internal may call it", "op_ai.c", "  if (!(process.program.flags & HDR_INTERNAL)) {", "  if (0) {", "K3"),
     ("the gate is checked after the model", "ai", "   if not(st{'gate'}) then", "   if @false then", "V1"),
-    ("turning the gate on asks for nothing", "tool_ai", "      typed = 'ai'\n", "      typed = ''\n", "P2"),
+    # 29 Nov 26 (SD Core S.314): the mutant that took the typed word away now brings a name step back, in each way it could come back
+    ("the box is given a word to type again", "tool_ai", "   call $tk_confirm(sent, el, '', res, cmsg)\n", "   call $tk_confirm(sent, el, typed, res, cmsg)\n", "P2"),
+    ("turning the gate on sets the word ai to type again", "tool_ai", "   end else\n      lpid = sel\n", "   end else\n      typed = 'ai'\n      lpid = sel\n", "P2"),
+    ("the context box is given a word to type", "tool_ai", "   call $tk_confirm(cx.show, el, '', res, cmsg)\n", "   call $tk_confirm(cx.show, el, 'context', res, cmsg)\n", "P2"),
+    ("the page says a word is typed again", "tool_ai", "Enter makes it the provider in use (after a box).'", "Enter makes it the provider in use (you type its name to confirm).'", "P2"),
     ("the page runs modify.account", "tool_ai", "allow.set = 'set.ai'", "allow.set = 'set.ai modify.account'", "P1"),
     ("the key is captured by SD", "setai", "         os.execute \"'\" : ctl : \"' 'key' '\" : prov : \"' 2>&1\"", "         os.execute \"'\" : ctl : \"' 'key' '\" : prov : \"' 2>&1\" capturing junk", "S5"),
     ("the gate word is not audited", "setai", "         void kernel(K$AUDIT, 'set.ai gate=' : gstate)\n", "", "S3"),

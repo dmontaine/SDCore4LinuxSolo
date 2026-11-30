@@ -73,9 +73,11 @@ RESERVED_FOR_OVERFLOW = range(14995, 15000)
 # never given to another text (the convention above), so a file at one of these numbers is a violation.  Solo shares SD Core
 # for Linux's numbers, so the list is Core's: 10191 and 11190 (2 Nov 26, cproc's ssh arm and S.106), the fourteen deleted on
 # the owner's word of 17 Nov 26 as orphans, each printed by nothing in Solo either, and 10032 and 10033 (round 2 of the
-# audit, S.62 P-1242, P-1243: both Windows products had deleted theirs).  Add a number here in the change that deletes its file.
+# audit, S.62 P-1242, P-1243: both Windows products had deleted theirs).  11810 and 11813 went on 29 Nov 26 with the typed-name
+# step of the confirm box (S.314, the owner: "drop the typed names").  Add a number here in the change that deletes its file.
 RETIRED = {10191, 11190, 10032, 10033,
            11137, 11144, 11186, 11187, 11198, 11652, 11670, 11671, 11753, 11754, 11761, 11985, 11986, 11987,
+           11810, 11813,
            # Solo's own: the Solo numbers whose texts went back to SD Core's numbers (17 Nov 26, gplbld/retired-sdsys.txt), and
            # 11384, SD Core's OPTION 60 message, which Solo does not ship (9 Nov 26)
            11384, 14972, 14973, 14977, 14978, 14979, 14980, 14981, 14982, 14983, 14985, 14987, 14989, 14990, 14991, 14992, 14994}

@@ -103,7 +103,7 @@ def checks(raw):
     ck("GS3", "it runs FIVE commands, set.os.access, set.net.access, set.ai, set.xfer.access and (17 Nov 26) set.jobs.access, through $tk_run and nowhere else: one allow list, ONE call of $tk_run, "
        "directly after the confirm box and guarded by res = 'run'; no execute, perform, chain, write, delete or sequential-file statement",
        re.findall(r"\ballow = '([^']*)'", pg) == ["set.os.access set.net.access set.ai set.xfer.access set.jobs.access"] and pg.count("call $tk_run(allow, sent, out, st, err)") == 1
-       and len(re.findall(r"call \$tk_confirm\(sent, el, typed, res, cmsg\)\s*\n\s*if res = 'run' then\s*\n\s*call \$tk_run\(allow, sent, out, st, err\)", pg)) == 1
+       and len(re.findall(r"call \$tk_confirm\(sent, el, '', res, cmsg\)\s*\n\s*if res = 'run' then\s*\n\s*call \$tk_run\(allow, sent, out, st, err\)", pg)) == 1
        and not re.search(r"^\s*(?:execute|os\.execute|perform|chain|write[uv]?|delete[uv]?|matwrite[u]?|openseq|writeseq|deleteseq)\b", pg, re.M),
        "run %d" % pg.count("call $tk_run("))
     gi = re.search(r"gids = '([^']+)'((?: : @fm : '[^']+')+)", pg)
@@ -165,9 +165,11 @@ def checks(raw):
        "on.now = (gset<k> = 1)" in ch and "sent = (if on.now then gcmd.off<k> else gcmd.on<k>)" in ch and "gnow" not in ch and "case gids<k> = 'ai' and not(helper.ok)\n         msg = sysmsg(11607)" in ch and "case gids<k> # 'ai' and not(reg.ok)" in ch
        and ch.count("sent = ") == 1)
     i_on = ch.find("   end else\n      el<-1> = 'ON  - '")
-    ck("GS10", "turning a gate ON asks for its name to be typed (typed = the gate's id) and says that a gate off as delivered is being turned on; turning it OFF asks for no name and says what it can still do",
-       0 < i_on and "typed = gids<k>" in ch[i_on:] and "typed = gids<k>" not in ch[:i_on] and "typed = ''" in ch[:i_on] and "Leaving it off is the tighter choice; you decide." in ch[i_on:]
-       and "It will still be able to " in ch[:i_on] and ch.count("typed = ") == 2, "on at %d" % i_on)
+    # 29 Nov 26 (SD Core S.314, the owner: "drop the typed names"): turning a gate ON no longer asks for its name; Run in the box is the one step
+    ck("GS10", "turning a gate ON says that a gate off as delivered is being turned on and that it reaches beyond SD, and asks for NO name (S.314: nothing assigns typed, the box is given '', no text says a name is typed); turning it OFF says what it can still do",
+       0 < i_on and "Leaving it off is the tighter choice; you decide." in ch[i_on:] and "This gate reaches beyond SD.'" in ch[i_on:]
+       and "It will still be able to " in ch[:i_on] and not re.search(r"\btyped\s*=", pg) and "has to be typed" not in pg
+       and "call $tk_confirm(sent, el, '', res, cmsg)" in ch[i_on:], "on at %d" % i_on)
     acts = sorted(set(re.findall(r"call \$tk_keys\('add', keys, '[^']+', '[^']+', '([a-z]+)'", pg)))
     ck("GS11", "the key table has exactly: help, change, refresh, quit, and the Esc row that opens the menu bar (the bar runs nothing, a choice is one of those keys) - and 'change' (Enter) is added only for the administrator; there is no key that turns everything on, no queue and no 'tighten'",
        acts == sorted(["help", "change", "refresh", "quit", "menu"]) and "if adm then call $tk_keys('add', keys, 'enter', 'change', 'change', '', 1)" in pg and "case nm = 'enter' or nm = ' '" in pg
@@ -234,7 +236,7 @@ MUTANTS = [
     ("the voc_template entry names another program", "GS1", sub("voc", "$tool_gates", "$tool_sessions")),
     ("the page may run another command", "GS3", sub("page", "allow = 'set.os.access set.net.access set.ai set.xfer.access set.jobs.access'", "allow = 'set.os.access set.net.access set.ai set.xfer.access set.jobs.access sh'")),
     ("the page runs a command itself", "GS3", sub("page", "      call $tk_run(allow, sent, out, st, err)\n", "      execute sent capturing out\n")),
-    ("the box is skipped", "GS3", sub("page", "   call $tk_confirm(sent, el, typed, res, cmsg)\n   if res = 'run' then", "   res = 'run'\n   if res = 'run' then")),
+    ("the box is skipped", "GS3", sub("page", "   call $tk_confirm(sent, el, '', res, cmsg)\n   if res = 'run' then", "   res = 'run'\n   if res = 'run' then")),
     ("the page writes a file", "GS3", sub("page", "   acc.name = 'sduser'", "   acc.name = 'sduser'\n   write 'x' to acc.f, 'y'")),
     ("the gates are in the wrong order", "GS4", sub("page", "gids = 'sh' : @fm : 'os' : @fm : 'net' : @fm : 'ai' : @fm : 'xfer' : @fm : 'jobs'", "gids = 'os' : @fm : 'sh' : @fm : 'net' : @fm : 'ai' : @fm : 'xfer' : @fm : 'jobs'")),
     ("os is switched with the sh word", "GS4", sub("page", "'set.os.access os on'", "'set.os.access sh on'")),
@@ -257,7 +259,10 @@ MUTANTS = [
     ("ON or off follows the session", "GS9", sub("page", "   on.now = (gset<k> = 1)\n", "   on.now = (gnow<k> = 1)\n")),
     ("the AI is changed without the helper", "GS9", sub("page", "      case gids<k> = 'ai' and not(helper.ok)\n         msg = sysmsg(11607)", "      case @false\n         msg = sysmsg(11607)")),
     ("the register need is not checked", "GS9", sub("page", "      case gids<k> # 'ai' and not(reg.ok)", "      case @false")),
-    ("no name is asked when a gate is turned ON", "GS10", sub("page", "      typed = gids<k>\n", "      typed = ''\n")),
+    # 29 Nov 26 (SD Core S.314): the mutants that took the name away now bring a name step back, each of which must be caught
+    ("a name is asked again when a gate is turned ON", "GS10", sub("page", "      el<-1> = 'This gate reaches beyond SD.'\n", "      el<-1> = 'This gate reaches beyond SD.'\n      typed = gids<k>\n")),
+    ("the box is given the gate's name to type", "GS10", sub("page", "   call $tk_confirm(sent, el, '', res, cmsg)\n", "   call $tk_confirm(sent, el, gids<k>, res, cmsg)\n")),
+    ("the box says the name has to be typed again", "GS10", sub("page", "'This gate reaches beyond SD.'", "'This gate reaches beyond SD, so its name has to be typed.'")),
     ("a name is asked when a gate is turned OFF", "GS10", sub("page", "   if on.now then\n      el<-1> = 'OFF - '", "   if on.now then\n      typed = gids<k>\n      el<-1> = 'OFF - '")),
     ("the tighter-choice sentence is gone", "GS10", sub("page", "Leaving it off is the tighter choice; you decide.", "You decide.")),
     ("a key that turns everything on", "GS11", sub("page", "   call $tk_keys('add', keys, 'f5', 'refresh', 'refresh', '', 1)\n", "   call $tk_keys('add', keys, 'f5', 'refresh', 'refresh', '', 1)\n   call $tk_keys('add', keys, 'a', 'all on', 'allon', '', 1)\n")),

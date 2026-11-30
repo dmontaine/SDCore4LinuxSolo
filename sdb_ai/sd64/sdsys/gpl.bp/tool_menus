@@ -25,6 +25,7 @@
 *               where the account starts IS the system default, so the Starts-in row runs SET.START.DEFAULT), the pins row runs SET.PINS, no Switch account tile.
 * 10 Nov 26 dm  SOLO CARRY (S.117): Core's page as of dab60756 (the layout service, the menu bar, the AI line, F6, Ctrl-T, Ctrl-K, Ctrl-O), shaped for
 *               Solo as carry 14 was: no System default box, the starts-in row runs SET.START.DEFAULT, the pins row SET.PINS, no Switch account tile.
+* 29 Nov 26 dm  S.314, the owner: "drop the typed names" - turning the Terminal tile off runs on Run in its box; the account's name is not typed.
 * END-HISTORY
 *
 * START-DESCRIPTION:
@@ -45,7 +46,7 @@
 *   THE PAGE WRITES NOTHING ITSELF.  Every change is a command the administrator already has, shown with its effect in a box that is answered Run or Cancel (Cancel is the
 *   button Enter chooses), and then run by $tk_run: SET.TILE account tile on | off, SET.PINS on | off, SET.START.DEFAULT menu | terminal
 *   (Solo has one account, so where it starts IS the system default).  The line under the page after a change is the command's own answer, and the page is read from the register again.  Turning the Terminal tile
-*   OFF asks for the account's name to be typed: for an account that starts in the menu it removes the command prompt (the home screen signs the person out when it ends).
+*   OFF says in its box what it does (no name is typed, S.314): for an account that starts in the menu it removes the command prompt (the home screen signs the person out when it ends).
 *
 * END-DESCRIPTION
 *
@@ -575,7 +576,6 @@ change.start:
    el<-1> = acct : ' will start ' : (if pk = 1 then 'in the home screen.' else 'at the command prompt.')
    if pk = 1 then el<-1> = 'The Terminal tile on that screen gives the command prompt unless it is off for this account.'
    el<-1> = 'It takes effect at the next sign-on.'
-   typed = ''
    gosub confirm.run
    return
 
@@ -593,7 +593,6 @@ change.pins:
       el<-1> = acct : "'s own programs stay in their file but are no longer shown, and MY.MENU says it is not allowed."
    end
    el<-1> = 'It takes effect at the next sign-on (or F5 in the home screen).'
-   typed = ''
    gosub confirm.run
    return
 
@@ -619,12 +618,10 @@ change.tile:
       case 1
          el<-1> = 'The ' : tlabs<t> : ' tile will be on ' : acct : "'s home screen again."
    end case
-   typed = ''
    if tid = 'terminal' and want = 'off' then
       el<-1> = 'WITH THIS TILE OFF an account that starts in the home screen is never given the command prompt:'
       el<-1> = 'when the screen ends, the person is signed out.  An account that starts at the prompt keeps it.'
       el<-1> = "The programs behind the other tiles are the account's own; turn the Editor and IDE tiles off too to keep it to the screen."
-      typed = acct
    end
    el<-1> = 'It takes effect at the next sign-on (or F5 in the home screen).'
    gosub confirm.run
@@ -632,7 +629,7 @@ change.tile:
 
 * The command is shown with its effect and run only when Run is chosen; what the command printed is the line under the page, and the register is read again
 confirm.run:
-   call $tk_confirm(sent, el, typed, res, cmsg)
+   call $tk_confirm(sent, el, '', res, cmsg)
    if res = 'run' then
       call $tk_run(allow, sent, out, st, err)
       if err # '' then

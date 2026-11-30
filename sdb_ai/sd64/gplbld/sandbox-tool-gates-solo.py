@@ -18,17 +18,23 @@
 #   G0   controls: the evidence reads what it claims to (the register has its fields, the verbs say all off, the helper answers)
 #   G1   the holder's view (a plain session, the helper not running): the rows, the columns, the sentences, Enter refused with no box, no audit line, the key bar without Enter
 #   G2   the administrator's view: one audit line, the Register column, the key bar with Enter, 'Enter runs: ...'
-#   G3   Shell ON through the box: Esc, a wrong word and the right word; the register on the disk; the audit line; the page; a NEW session loads it at sign-on
+#   G3   Shell ON through the box: Esc, then Run alone (no word is typed, S.314, 29 Nov 26); the register on the disk; the audit line; the page; a NEW session loads it at sign-on
 #   G4   Shell off again: no word asked; the register; the audit line
-#   G5   OS.EXECUTE and Remote files: ON with their words, off again, each changes its own field and no other
+#   G5   OS.EXECUTE and Remote files: ON on Run alone, off again, each changes its own field and no other
 #   G6   the page does not change by itself: a change by the verb shows after F5 and not before
-#   G7   AI (the helper running): ON with its word, off again, the helper's own reading form agrees; the helper stopped: the cell shows it and Enter says so
-#   G7x  (15 Nov 26, file transfer) the fifth row: End goes there, Enter shows set.xfer.access on and asks the word xfer, Esc changes nothing, the word turns field 22 yes on the
-#        disk and nothing else, a holder's page sees it at once, off again asks no word
-#   G7j  (17 Nov 26, S.247, scheduled jobs) the sixth row: End goes there, Enter shows set.jobs.access on and asks the word jobs, Esc changes nothing, the word turns field 23
-#        yes on the disk and nothing else, a holder's page sees it at once, off again asks no word.  The first box is 12 rows since then (six gates), the explanation 13.
+#   G7   AI (the helper running): ON on Run alone, off again, the helper's own reading form agrees; the helper stopped: the cell shows it and Enter says so
+#   G7x  (15 Nov 26, file transfer) the fifth row: End goes there, Enter shows set.xfer.access on and says it reaches beyond SD, Esc changes nothing, Run turns field 22 yes on the
+#        disk and nothing else, a holder's page sees it at once, off again
+#   G7j  (17 Nov 26, S.247, scheduled jobs) the sixth row: End goes there, Enter shows set.jobs.access on and says it reaches beyond SD, Esc changes nothing, Run turns field 23
+#        yes on the disk and nothing else, a holder's page sees it at once, off again.  The first box is 12 rows since then (six gates), the explanation 13.
 #   G8  F5, F1, a click on the [?], a click on a row; a window under 140 by 43 gets no page; the page ends when its input ends
 # NOT HELD: the first sign-on after a change on a REAL install, the help text itself (sandbox-docs.py's job on Core; here the words of the record), a real provider.
+#
+# START-HISTORY:
+# 29 Nov 26 dm  S.314 ("drop the typed names"), as Core's 62f3a0f7: run_gate sends Run and no word; G3c (a wrong word runs nothing) went with the word step; the boxes
+#               are held to say a gate reaches beyond SD and to ask for no name; mutant no-typed-name became beyond-name-back (Run refused right after the ON box).
+#               Written, not run.
+# END-HISTORY
 import importlib.util
 import os
 import re
@@ -62,7 +68,10 @@ MUTANT = None
 
 MUTANTS = {
     # name: (old text of the sandbox's tool_gates, new text, the row ids that must fail and no others, the last section run)
-    "no-typed-name": ("      typed = gids<k>\n", "      typed = ''\n", ["G3"], "G3"),
+    # S.314 (29 Nov 26): no word is typed after Run.  This mutant brings a word step back the way a person would meet it, for a gate turned ON: Run alone runs nothing
+    "beyond-name-back": ("   el<-1> = 'A running session is not changed.  A change reaches you: ' : gwhen<k> : '.'\n   call $tk_confirm(sent, el, '', res, cmsg)\n",
+                         "   el<-1> = 'A running session is not changed.  A change reaches you: ' : gwhen<k> : '.'\n   call $tk_confirm(sent, el, '', res, cmsg)\n"
+                         "   if not(on.now) and res = 'run' then\n      res = 'wrong'\n      cmsg = sysmsg(11821)\n   end\n", ["G3"], "G3"),
     "toggle-by-session": ("   on.now = (gset<k> = 1)\n", "   on.now = (gnow<k> = 1)\n", ["G4"], "G4"),
     "columns-swapped": ("            gset<2> = (if upcase(trim(acc.rec<ACC$OS.EXEC>)) = 'YES' then 1 else 0)\n            gset<3> = (if upcase(trim(acc.rec<ACC$NET>)) = 'YES' then 1 else 0)\n",
                         "            gset<3> = (if upcase(trim(acc.rec<ACC$OS.EXEC>)) = 'YES' then 1 else 0)\n            gset<2> = (if upcase(trim(acc.rec<ACC$NET>)) = 'YES' then 1 else 0)\n", ["G5"], "G5"),
@@ -192,14 +201,11 @@ class Page:
         self.h.end()
 
 
-def run_gate(p, word, expect_typed=True):
-    """Enter on the row under the cursor, Run, the word (when one is asked for): the page's own keys."""
+def run_gate(p, word):
+    """Enter on the row under the cursor, then Run: the page's own keys.  word names the gate for the reader only: since S.314 (29 Nov 26, the owner: "drop the
+    typed names") Run is the one step and nothing is typed after it (a word typed there would be read by the PAGE as keys)."""
     p.key("enter", 1.5)
-    p.typed("r", 1.3)
-    if expect_typed:
-        p.typed(word + "\r", 2.5)
-    else:
-        p.idle(2.5)
+    p.typed("r", 2.5)
 
 
 def setup_gates():
@@ -316,22 +322,18 @@ def section_g3(p):
     f0 = reg_fields()
     p.key("enter", 1.8)
     T = norm(p.text())
-    arow("G3a", "Enter shows the exact command, what ON allows, that a gate off as delivered is being turned ON, that the name has to be typed and when a change reaches you",
-         "set.os.access sh on" in T and "ON - Shell: this account will be able to use the SH verb" in T and "A gate that is off as delivered is being turned ON" in T and "its name has to be typed" in T
-         and "A change reaches you: next sign-on" in T, T[-900:])
+    arow("G3a", "Enter shows the exact command, what ON allows, that a gate off as delivered is being turned ON, that it reaches beyond SD, that no name is asked for (S.314) and when a change reaches you",
+         "set.os.access sh on" in T and "ON - Shell: this account will be able to use the SH verb" in T and "A gate that is off as delivered is being turned ON" in T and "This gate reaches beyond SD." in T
+         and "its name has to be typed" not in T and "A change reaches you: next sign-on" in T, T[-900:])     # stale-ok (S.314: the old text must be gone)
     p.key("esc", 1.2)
     arow("G3b", "Esc runs nothing: the status line says so, the register is as it was and the audit trail has no line", "nothing was run" in st(p.h) and reg_fields() == f0 and (audit_new(a0) or "") == "", repr((st(p.h), reg_fields(), audit_new(a0))))
-    p.key("enter", 1.5)
-    p.typed("r", 1.3)
-    p.typed("xx\r", 1.8)
-    arow("G3c", "Run and a word that is not the gate's name runs nothing: the status line names the word asked for, the register is as it was, no audit line",
-         "what was typed is not sh" in st(p.h) and reg_fields() == f0 and "set.os.access" not in (audit_new(a0) or ""), repr((st(p.h), reg_fields(), audit_new(a0))))
-    if MUTANT == "no-typed-name":                  # the mutant asked for no word and ran the command at Run: what follows depends on the register being as it was
-        return
+    # G3c (a word that is not the gate's name runs nothing) went with the word step (S.314, 29 Nov 26, the owner: "drop the typed names"): G3d is Run alone
     run_gate(p, "sh")
     new = audit_new(a0) or ""
-    arow("G3d", "the word typed: the register holds SH yes and the other two fields are as they were, and the verb wrote its audit line (set.os.access sh on account=sduser)",
+    arow("G3d", "Run, and nothing asks for a word: the register holds SH yes and the other two fields are as they were, and the verb wrote its audit line (set.os.access sh on account=sduser)",
          reg_fields() == ("yes",) + f0[1:] and len(re.findall(r"set\.os\.access sh on account=sduser$", new, re.M)) == 1, repr((reg_fields(), new[-200:])))
+    if MUTANT == "beyond-name-back":               # the mutant ran nothing at that Run: the rows after this one depend on SH being on
+        return
     arow("G3e", "the status line is the verb's own last line: SH yes, OS.EXECUTE no", re.search(r"has SH yes, OS\.EXECUTE no", st(p.h)) is not None, st(p.h))
     G = p.gates()
     D = p.detail()
@@ -351,7 +353,7 @@ def section_g4(p):
     T = norm(p.text())
     arow("G4a", "the box for turning a gate OFF: the command, what it will no longer be able to do, what it still can - and no name is asked for",
          "set.os.access sh off" in T and "OFF - Shell: this account will no longer be able to use the SH verb" in T and "It will still be able to do everything inside SD" in T and "its name has to be typed" not in T
-         and "A gate that is off as delivered is being turned ON" not in T, T[-800:])
+         and "A gate that is off as delivered is being turned ON" not in T, T[-800:])     # stale-ok (S.314: the old text must be gone)
     p.typed("r", 2.5)
     new = audit_new(a0) or ""
     arow("G4", "Run: SH is off in the register again, the verb's audit line is there, the page shows REGISTER off, and no word was asked for",
@@ -365,7 +367,7 @@ def section_g5(p):
     p.key("down", 0.7)
     run_gate(p, "os")
     new = audit_new(a0) or ""
-    arow("G5a", "OS.EXECUTE ON with its word 'os': field 8 only, the audit line, the page: REGISTER on for OS.EXECUTE and for nothing else",
+    arow("G5a", "OS.EXECUTE ON on Run alone (S.314): field 8 only, the audit line, the page: REGISTER on for OS.EXECUTE and for nothing else",
          reg_on() == (False, True, False) and len(re.findall(r"set\.os\.access os on account=sduser$", new, re.M)) == 1 and [g["reg"] for g in p.gates()] == ["off", "ON", "off", "off", "off", "off"], repr((reg_fields(), p.gates(), new[-160:])))
     p.key("enter", 1.5)
     p.typed("r", 2.5)
@@ -374,7 +376,8 @@ def section_g5(p):
     a1 = audit_off()
     p.key("enter", 1.8)
     T = norm(p.text())
-    arow("G5c", "Remote files: the box shows set.net.access on and asks for the word net", "set.net.access on" in T and "ON - Remote files: this account will be able to open a file on another SD server" in T and "its name has to be typed" in T, T[-700:])
+    arow("G5c", "Remote files: the box shows set.net.access on, says it reaches beyond SD, and asks for no word (S.314)", "set.net.access on" in T and "ON - Remote files: this account will be able to open a file on another SD server" in T
+         and "This gate reaches beyond SD." in T and "its name has to be typed" not in T, T[-700:])     # stale-ok (S.314: the old text must be gone)
     p.key("esc", 1.2)
     run_gate(p, "net")
     new = audit_new(a1) or ""
@@ -409,13 +412,14 @@ def section_g7(p):
     arow("G7a", "the cursor is on the AI row: it is explained, with the tool.ai page named", "AI [ai] - off for this session" in p.detail() and "tool.ai" in p.detail() and "Enter runs: set.ai gate on" in p.detail(), p.detail()[:400])
     p.key("enter", 1.8)
     T = norm(p.text())
-    arow("G7b", "Enter: the box shows set.ai gate on, the AI sentence (the text leaves this machine) and asks for the word ai",
-         "set.ai gate on" in T and "ON - AI: this account will be able to use the ai verb" in T and "leaves this machine" in T and "its name has to be typed" in T, T[-800:])
+    arow("G7b", "Enter: the box shows set.ai gate on, the AI sentence (the text leaves this machine), says it reaches beyond SD, and asks for no word (S.314)",
+         "set.ai gate on" in T and "ON - AI: this account will be able to use the ai verb" in T and "leaves this machine" in T and "This gate reaches beyond SD." in T
+         and "its name has to be typed" not in T, T[-800:])     # stale-ok (S.314: the old text must be gone)
     p.key("esc", 1.2)
     arow("G7c", "Esc: the helper's gate is as it was and the audit trail has no set.ai line", gate_word() == "off" and "set.ai" not in (audit_new(a0) or ""), repr((gate_word(), audit_new(a0))))
     run_gate(p, "ai")
     new = audit_new(a0) or ""
-    arow("G7d", "the word typed: the helper's own reading form says gate: on, the kernel wrote 'set.ai gate=on', the page shows ON for the AI in both columns",
+    arow("G7d", "Run, and nothing asks for a word: the helper's own reading form says gate: on, the kernel wrote 'set.ai gate=on', the page shows ON for the AI in both columns",
          gate_word() == "on" and len(re.findall(r"set\.ai gate=on$", new, re.M)) == 1 and p.gates()[3]["now"] == "ON" and p.gates()[3]["reg"] == "ON", repr((gate_word(), new[-160:], p.gates()[3])))
     p.key("enter", 1.5)
     p.typed("r", 2.5)
@@ -442,14 +446,15 @@ def section_g7x(p):
     a0 = audit_off()
     p.key("enter", 1.8)
     T = norm(p.text())
-    arow("G7xb", "Enter: the box shows set.xfer.access on and what ON allows, and asks for the word xfer (it reaches beyond SD)",
-         "set.xfer.access on" in T and "ON - File transfer: this account will be able to move plain-text files" in T and "its name has to be typed" in T, T[-700:])
+    arow("G7xb", "Enter: the box shows set.xfer.access on and what ON allows, says it reaches beyond SD, and asks for no word (S.314)",
+         "set.xfer.access on" in T and "ON - File transfer: this account will be able to move plain-text files" in T and "This gate reaches beyond SD." in T
+         and "its name has to be typed" not in T, T[-700:])     # stale-ok (S.314: the old text must be gone)
     p.key("esc", 1.2)
     arow("G7xc", "Esc: field 22 is as it was and the audit trail has no set.xfer.access line", xfer_field() in ("", "no") and "set.xfer.access" not in (audit_new(a0) or ""), repr((xfer_field(), audit_new(a0))))
     run_gate(p, "xfer")
     new = audit_new(a0) or ""
     G = p.gates()
-    arow("G7xd", "the word typed: field 22 is yes ON THE DISK and the other register fields did not move, the audit line, the page shows ON in both columns",
+    arow("G7xd", "Run, and nothing asks for a word: field 22 is yes ON THE DISK and the other register fields did not move, the audit line, the page shows ON in both columns",
          xfer_field() == "yes" and reg_on() == (False, False, False) and len(re.findall(r"set\.xfer\.access on account=sduser$", new, re.M)) == 1 and G[4]["now"] == "ON" and G[4]["reg"] == "ON",
          repr((xfer_field(), reg_fields(), new[-160:], G[4])))
     q = Page(admin=False)
@@ -473,14 +478,14 @@ def section_g7j(p):
     x0 = xfer_field()
     p.key("enter", 1.8)
     T = norm(p.text())
-    arow("G7jb", "Enter: the box shows set.jobs.access on, and asks for the word jobs (it reaches beyond SD)",
-         "set.jobs.access on" in T and "its name has to be typed" in T, T[-700:])
+    arow("G7jb", "Enter: the box shows set.jobs.access on, says it reaches beyond SD, and asks for no word (S.314)",
+         "set.jobs.access on" in T and "This gate reaches beyond SD." in T and "its name has to be typed" not in T, T[-700:])     # stale-ok (S.314: the old text must be gone)
     p.key("esc", 1.2)
     arow("G7jc", "Esc: field 23 is as it was and the audit trail has no set.jobs.access line", jobs_field() in ("", "no") and "set.jobs.access" not in (audit_new(a0) or ""), repr((jobs_field(), audit_new(a0))))
     run_gate(p, "jobs")
     new = audit_new(a0) or ""
     G = p.gates()
-    arow("G7jd", "the word typed: field 23 is yes ON THE DISK, field 22 and the other register fields did not move, the audit line, the page shows ON in both columns",
+    arow("G7jd", "Run, and nothing asks for a word: field 23 is yes ON THE DISK, field 22 and the other register fields did not move, the audit line, the page shows ON in both columns",
          jobs_field() == "yes" and xfer_field() == x0 and reg_on() == (False, False, False) and len(re.findall(r"set\.jobs\.access on account=sduser$", new, re.M)) == 1
          and G[5]["now"] == "ON" and G[5]["reg"] == "ON", repr((jobs_field(), xfer_field(), reg_fields(), new[-160:], G[5])))
     out = adm("set.jobs.access")

@@ -19,7 +19,7 @@ user's own timers; the plan is .claude/plan-s247-solo-jobs.md in SD Core for Lin
   J7  the hand-over file is read and REMOVED before anything is decided; a first line other than add or change is refused
   J8  RUN.JOB runs only as the one-shot "run.job <name>", asks the switch at every run, audits the start and the end, and EXECUTEs the definition's command
   J9  RESTORE is the installer's internal session's word only
-  J10 the page runs SET.JOB and nothing else, through $tk_run after a box answered Run; N and C have a masked password field; D asks for the name typed
+  J10 the page runs SET.JOB and nothing else, through $tk_run after a box answered Run; N and C have a masked password field; D deletes on Run in its box, no name typed (29 Nov 26, SD Core S.314)
   J11 the deleter removes the job units first (timers disabled, services stopped, files gone) - RUN here on a scratch directory with systemctl a stub -
       and keeps $jobs with the data; the installer's kept-tree test and the stage's reload take $jobs; the stage gives the timers back after a reload
   J12 the messages the programs cite exist, and the VOC records name the programs
@@ -191,10 +191,12 @@ def checks(raw):
        "if not(kernel(K$INTERNAL, -1)) then stop sysmsg(14945)" in main and main.find("if not(kernel(K$INTERNAL, -1)) then") < main.find("gosub restore.all"))
 
     # J10
-    ck("J10", "the page runs set.job alone, through $tk_run after a confirm box answered Run; the password field is masked (kind 1); D asks for the name typed; the hand-over directory is made 0700",
+    # 29 Nov 26 (SD Core S.314, the owner: "drop the typed names"): D's box asked for the job's name; Run in it is now the one step
+    ck("J10", "the page runs set.job alone, through $tk_run after a confirm box answered Run; the password field is masked (kind 1); D deletes on Run in its box, with no name typed and no text telling the person to type one (S.314); the hand-over directory is made 0700",
        "allow = 'set.job'" in pg and pg.count("allow = ") == 1 and pg.count("call $tk_run(") == 2 and "call $tk_run(allow, 'set.job', jout, jst, jrerr)" in pg
        and "spec<-1> = 'pw' : @vm : 'Account password' : @vm : 34 : @vm : 64 : @vm : 1" in pg
-       and "call $tk_confirm(sent, el, fname, res, cmsg)" in block(pg, "job.delete") and "chmod 700 '" in block(pg, "hand.over")
+       and "call $tk_confirm(sent, el, '', res, cmsg)" in block(pg, "job.delete") and "Type the name" not in block(pg, "job.delete") and "chmod 700 '" in block(pg, "hand.over")
+       and all(a.strip() == "''" for a in re.findall(r"call \$tk_confirm\([^,]*,[^,]*,([^,]*),", pg))
        and block(pg, "job.confirm").find("call $tk_confirm(sent, el, '', res, cmsg)") < block(pg, "job.confirm").find("gosub hand.over")
        and not re.search(r"^\s*(?:execute|perform|chain|write[uv]?|delete[uv]?)\b", pg, re.M))
 
@@ -252,6 +254,9 @@ MUTANTS = [
     ("restore for anyone", "J9", sub("job", "if not(kernel(K$INTERNAL, -1)) then stop sysmsg(14945)", "if @false then stop sysmsg(14945)")),
     ("the page may run another command", "J10", sub("page", "allow = 'set.job'", "allow = 'set.job sh'")),
     ("the password is shown as typed", "J10", sub("page", "@vm : 'Account password' : @vm : 34 : @vm : 64 : @vm : 1", "@vm : 'Account password' : @vm : 34 : @vm : 64 : @vm : ''")),
+    # 29 Nov 26 (SD Core S.314): mutants that bring the typed name back to D
+    ("D asks for the job's name typed again", "J10", sub("page", "   el<-1> = 'A run already going is stopped.'\n   call $tk_confirm(sent, el, '', res, cmsg)", "   el<-1> = 'A run already going is stopped.'\n   call $tk_confirm(sent, el, fname, res, cmsg)")),
+    ("D tells the person to type the name again", "J10", sub("page", "   el<-1> = 'A run already going is stopped.'\n", "   el<-1> = 'A run already going is stopped.  Type the name of the job to delete it.'\n")),
     ("the deleter leaves the timers", "J11", sub("deleter", 'rm -f "$d"/sd-solo-job-*.timer "$d"/sd-solo-job-*.service', 'rm -f "$d"/sd-solo-job-*.service')),
     ("the deleter does not keep $jobs", "J11b", sub("deleter", "'$cred' '$jobs' accounts sd-tls", "'$cred' accounts sd-tls")),
     ("the stage does not restore", "J11b", sub("stage", "jr_out=\"$(sdi SET.JOB RESTORE 2>&1)\"", "jr_out=\"\"")),

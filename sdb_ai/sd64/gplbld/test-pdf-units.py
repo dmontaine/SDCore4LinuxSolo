@@ -155,8 +155,10 @@ def checks(s):
        "nm = downcase(nm)" in di and "if magic[1, 5] # '%PDF-' then" in di and di.find("if magic[1, 5] # '%PDF-' then") < di.find("os.execute \"cp -f -- '\"") and "chmod 0644 '" in di and "not(ospath(dest : @ds : nm, OS$EXISTS))" in di)
 
     # the Bypass programs page
-    ck("D14 tool.viewers runs only set.viewer, shows the command and its effect before it runs (Run / Cancel), asks for the program's name to be typed before ALLOWING one, and offers a reader only from the fixed list of names",
-       "allow = 'set.viewer'" in tv and 0 < tv.find("call $tk_confirm(sent, el, typed, res, cmsg)") < tv.find("call $tk_run(allow, sent, out, st, err)") and "typed = pname" in tv and tv.count("call $tk_run(") == 1
+    # 29 Nov 26 (SD Core S.314, the owner: "drop the typed names"): ALLOWING a program no longer asks for its name; Run in the box is the one step
+    ck("D14 tool.viewers runs only set.viewer, shows the command and its effect before it runs (Run / Cancel; Run is the one step, S.314: no name is typed, nothing assigns typed, the page says no name is typed), and offers a reader only from the fixed list of names",
+       "allow = 'set.viewer'" in tv and 0 < tv.find("call $tk_confirm(sent, el, '', res, cmsg)") < tv.find("call $tk_run(allow, sent, out, st, err)") and tv.count("call $tk_confirm(") == 1
+       and not re.search(r"\btyped\b", tv) and "name to be typed" not in tv and tv.count("call $tk_run(") == 1
        and "cnames = 'evince'" in tv and "call !viewlist('find', cnames<i>, pth, 0)" in tv and "if not(on.now) and pwhy # '' then" in tv)
 
     # the entries
@@ -222,8 +224,11 @@ MUTANTS = [
     ("DOCS.INSTALL makes the directory", "docsinst", "   dest = spath : @ds : 'pdf'\n", "   dest = spath : @ds : 'pdf'\n   os.execute \"mkdir -p '\" : dest : \"'\" capturing mo\n"),
     ("DOCS.INSTALL reads a path with .. in it", "docsinst", " or index(src, '..', 1) > 0", ""),
     ("the Bypass programs page runs another command", "tool_viewers", "allow = 'set.viewer'", "allow = 'set.viewer sh'"),
-    ("the Bypass programs page does not ask for the name before allowing", "tool_viewers", "      typed = pname\n", ""),
-    ("the Bypass programs page runs without the confirm box", "tool_viewers", "   call $tk_confirm(sent, el, typed, res, cmsg)\n   if res = 'run' then", "   res = 'run'\n   if res = 'run' then"),
+    # 29 Nov 26 (SD Core S.314): the mutant that took the typed name away now brings it back, and must be caught
+    ("the Bypass programs page asks for the name before allowing again", "tool_viewers", "   call $tk_confirm(sent, el, '', res, cmsg)\n", "   call $tk_confirm(sent, el, pname, res, cmsg)\n"),
+    ("the Bypass programs page sets a name to type again", "tool_viewers", "follow links.'\n   end\n", "follow links.'\n      typed = pname\n   end\n"),
+    ("the Bypass programs page says a name is typed again", "tool_viewers", "you answer Run or Cancel.' at 3,34", "you answer Run or Cancel.  Allowing a program asks for its name to be typed.' at 3,34"),
+    ("the Bypass programs page runs without the confirm box", "tool_viewers", "   call $tk_confirm(sent, el, '', res, cmsg)\n   if res = 'run' then", "   res = 'run'\n   if res = 'run' then"),
     ("the Bypass programs page offers a reader not on the list of names", "tool_viewers", "call !viewlist('find', cnames<i>, pth, 0)", "call !viewlist('find', cnames<i> : 'x', pth, 0)"),
     ("the installer asks even when a reader is already allowed", "installer", "if grep -qs '^pdf ' \"$HOME_DIR/viewers\"; then viewer=\"none\"; return 0; fi", "if false; then viewer=\"none\"; return 0; fi"),
     ("the installer's answer defaults to yes", "installer", 'then viewer="$found"; else viewer="none"; fi', 'then viewer="none"; else viewer="$found"; fi'),

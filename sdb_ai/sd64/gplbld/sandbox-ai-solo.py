@@ -25,15 +25,20 @@
 #           the GATE OFF (V12): 11625 before the preview, nothing sent
 #   P1-P4   an INTERNAL probe calling K$AI.START itself: the audit line names the real program; the helper refuses with the gate off (P2); no helper -> ERR nohelper; a program that is
 #           not $internal cannot compile a KERNEL call
-#   T0-T22  the page, driven on a 140 by 43 pseudo-terminal: the boxes, the five providers with their starting models, Enter on a provider (Cancel, a wrong name, the right one),
+#   T0-T22  the page, driven on a 140 by 43 pseudo-terminal: the boxes, the five providers with their starting models, Enter on a provider (Cancel, then Run alone: S.314),
 #           S, THE SETUP DIALOG (11 Nov 26, carried from SD Core S.170 / S.171; T5-T9: K and M gone, the key a masked entry handed to the helper by the hand-over file and in no
 #           other file of the sandbox (T6f), the list of models from the fake, the keep-stars, Other name checked against the list, Esc, SET.AI MODEL's warning and SET.AI MODELS),
-#           X, C, D, L, A, the Account box (the gate: Enter asks for the word ai before it turns the gate ON, none to turn it OFF), the helper not running, a window that is too small
+#           X, C, D, L, A, the Account box (the gate: Enter shows the box and Run turns it ON or OFF; no word is typed, S.314), the helper not running, a window that is too small
 #   C0-C8, T30-T38  (11 Nov 26, carried from SD Core's S.160) the standing text: set.ai context hex | - (an ordinary session refused, the helper's file mode 0600, the audit line
 #           with the size and no text, a text that names SD's own code refused, a word that is not hexadecimal); the ai verb sends it FIRST in the system text and shows none of it,
 #           its size counted; a kept text that names the code sends nothing; the shipped default; and the page's T box (Esc, Save and Run, Shipped default)
 # NOT HELD: the installer, the real systemd user socket (test-ai-solo-units.py reads solo-service.sh's units as text), a real provider (the owner's live check), a second operating system
 # user (Solo has none: that is the point of the same-user helper, and the page and the help text say so).
+#
+# START-HISTORY:
+# 29 Nov 26 dm  S.314 ("drop the typed names"), as Core's 62f3a0f7 of sandbox-tool-ai.py: no name or word is sent after Run (provider, custom, ca, the gate); T4a, T4b
+#               and T18b went with the name step; mutant no-typed-gate became gate-name-back (Run refused right after the gate-ON box).  Written, not run.
+# END-HISTORY
 import importlib.util
 import json
 import os
@@ -76,7 +81,11 @@ MUTANTS = {
     "gate-word-wrong": ("setai", "         qargs = \"'gate' '\" : gstate : \"'\"", "         qargs = \"'gate' 'off'\"", ["A2"]),
     "no-gate-check": ("ai", "   if not(st{'gate'}) then", "   if @false then", ["V12"]),
     "no-preview": ("ai", "   if ans # 'y' and ans # 'yes' then", "   if @false then", ["V5", "V6", "V7", "V8"]),
-    "no-typed-gate": ("tool_ai", "      typed = 'ai'\n", "      typed = ''\n", ["T18", "T19"]),     # T19 turns the gate off after T18 turned it on: with no word asked T18's Run is the one that fails and T19 follows from its state
+    # 29 Nov 26 (S.314): no word is typed after Run.  This mutant brings a word step back the way a person would meet it, for the gate turned ON: Run alone runs nothing.
+    # T19 turns the gate off after T18 turned it on: with the gate still off, T19a's box is the ON one and fails too
+    "gate-name-back": ("tool_ai", "the helper looks at the setting each time.'\n   gosub confirm.and.run\n",
+                       "the helper looks at the setting each time.'\n   if on.now then\n      gosub confirm.and.run\n   end else\n      call $tk_confirm(sent, el, '', res, cmsg)\n      msg = sysmsg(11821)\n   end\n",
+                       ["T18", "T19"]),
 }
 
 
@@ -571,17 +580,11 @@ def sec_page():
     h.key("esc", idle=1.0)
     row("T3b Esc is Cancel: nothing was run (the status line says so), ai.conf holds no provider, no audit line", "nothing was run" in st(h) and "provider=anthropic" not in settings()
         and "set.ai" not in audit_new(a0), repr((st(h), conf())))
+    # S.314 (29 Nov 26, the owner: "drop the typed names"): Run is the one step.  T4a (Run asks for the provider's name) and T4b (a wrong name runs nothing) went with the name
     h.key("enter", idle=1.2)
-    h.typed("r", idle=1.2)
-    T = h.text()
-    row("T4a Run asks for the provider's NAME to be typed", "anthropic" in T and re.search(r"[Tt]ype", T) is not None, T[-400:])
-    h.typed("nope\r", idle=1.5)
-    row("T4b a name that is not the provider's runs nothing", "provider=anthropic" not in settings() and h.line(3)[3:6] == "[ ]", repr((conf(), h.line(3)[3:20])))
-    h.key("enter", idle=1.2)
-    h.typed("r", idle=1.2)
-    h.typed("anthropic\r", idle=2.0)
+    h.typed("r", idle=2.0)
     new = audit_new(a0)
-    row("T4c the right name runs it: Anthropic is checked, ai.conf holds provider=anthropic, the audit trail has one 'set.ai provider=anthropic', and the page says what the verb said",
+    row("T4c Run, and nothing asks for a name: Anthropic is checked, ai.conf holds provider=anthropic, the audit trail has one 'set.ai provider=anthropic', and the page says what the verb said",
         h.line(3)[3:6] == "[x]" and "provider=anthropic" in settings() and len(re.findall(r"set\.ai provider=anthropic$", new, re.M)) == 1 and msg(11611, "anthropic") in st(h),
         repr((h.line(3)[3:20], conf(), new[-200:], st(h))))
     row("T4d the summary says what is missing: the key (the model is the default)", ("In use: Anthropic, model %s (default), key not set.  It cannot be used until the key is set" % STATE["defaults"][0]) in h.line(9),
@@ -711,15 +714,13 @@ def sec_page():
     row("T11a the whole sentence is shown before it runs: set.ai custom MyLLM <url> openai bearer - max_tokens, and the effect names the host",
         ("set.ai custom MyLLM " + url + " openai bearer - max_tokens") in re.sub(r"\s+", " ", T) or ("set.ai custom MyLLM" in T and "openai bearer - max_tokens" in T), T[-900:])
     a3 = audit_off()
-    h.typed("r", idle=1.2)
-    h.typed("custom\r", idle=2.0)
+    h.typed("r", idle=2.0)
     new = audit_new(a3)
-    row("T11b with the word custom typed it runs: the row shows MyLLM and the address, ai.conf holds the connection, the audit line has the host and not the address",
+    row("T11b Run runs it, and nothing asks for the word custom (S.314): the row shows MyLLM and the address, ai.conf holds the connection, the audit line has the host and not the address",
         "MyLLM" in h.line(7) and ("custom.url=" + url) in settings() and re.search(r"set\.ai custom name=MyLLM host=127\.0\.0\.1:%d$" % port, new, re.M) is not None and "/v1/chat/completions" not in new,
         repr((h.line(7)[3:110], new[-200:])))
     h.key("enter", idle=1.2)
-    h.typed("r", idle=1.2)
-    h.typed("custom\r", idle=2.0)
+    h.typed("r", idle=2.0)
     marks = [h.line(r)[3:6] for r in range(3, 8)]
     row("T12 selecting Custom moves the check box: exactly one [x], on the Custom row, and ai.conf says provider=custom", marks == ["[ ]", "[ ]", "[ ]", "[ ]", "[x]"] and "provider=custom" in settings(), repr((marks, conf())))
     h.typed("d", idle=1.0)
@@ -748,9 +749,8 @@ def sec_page():
     adm("set.ai limit requests-hour 1000")
     h.typed("a", idle=1.0)
     h.typed(STATE["ca"] + "\r", idle=1.5)
-    h.typed("r", idle=1.2)
-    h.typed("ca\r", idle=2.0)
-    row("T16 A: a certificate file needs the word ca typed; then ai.conf holds ca-file and the page shows it", ("ca-file=" + STATE["ca"]) in settings() and ("Certificate authorities: " + STATE["ca"]) in h.text(),
+    h.typed("r", idle=2.0)
+    row("T16 A: a certificate file, then Run (no word typed, S.314): ai.conf holds ca-file and the page shows it", ("ca-file=" + STATE["ca"]) in settings() and ("Certificate authorities: " + STATE["ca"]) in h.text(),
         repr((conf(), st(h))))
     h.key("ctrl-q", idle=1.5)
     h.end()
@@ -769,19 +769,15 @@ def sec_page():
     h.key("enter", idle=1.4)
     T = h.text()
     row("T18a Enter shows set.ai gate on and the effect, including that Solo runs the helper as you", "set.ai gate on" in T and "will be able to send text to Anthropic" in T and "Solo runs the AI helper as you" in T, T[-900:])
-    h.typed("r", idle=1.2)
-    h.typed("nope\r", idle=1.6)
-    row("T18b a wrong word runs nothing: no gate line in ai.conf and the row is off", not any(l.startswith("gate") for l in conf()) and "off" in h.line(26)[3:], repr((conf(), h.line(26)[3:80])))
-    h.key("enter", idle=1.2)
-    h.typed("r", idle=1.2)
-    h.typed("ai\r", idle=2.5)
+    # S.314: T18b (a wrong word runs nothing) went with the word step; Run in T18a's box runs it
+    h.typed("r", idle=2.5)
     new = audit_new(a0)
-    row("T18 the word ai typed: gate=yes is in ai.conf, the row says ON, the summary says so, the audit trail has 'set.ai gate=on'",
+    row("T18 Run, and nothing asks for a word: gate=yes is in ai.conf, the row says ON, the summary says so, the audit trail has 'set.ai gate=on'",
         "gate=yes" in settings() and re.search(r"this account\s+%s\s+ON$" % re.escape(os.environ.get("USER", "")), cell(h, 26)) is not None
         and h.line(31)[3:].startswith("The gate is ON") and len(re.findall(r"set\.ai gate=on$", new, re.M)) == 1, repr((conf(), cell(h, 26), cell(h, 31), new[-200:])))
     h.key("enter", idle=1.2)
     T = h.text()
-    row("T19a Enter again shows set.ai gate off, and no word is asked for turning the gate OFF", "set.ai gate off" in T and "no longer be able" in T, T[-600:])
+    row("T19a Enter again shows set.ai gate off", "set.ai gate off" in T and "no longer be able" in T, T[-600:])
     h.typed("r", idle=2.5)
     row("T19b Run: the gate line is gone and the row says off", not any(l.startswith("gate") for l in conf()) and "off" in h.line(26)[3:], repr((conf(), h.line(26)[3:80])))
     h.typed("s", idle=0.9)

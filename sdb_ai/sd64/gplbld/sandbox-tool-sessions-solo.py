@@ -23,7 +23,7 @@
 #   S1   the page opens: one audit line; the boxes; the headings; the sessions that are signed on (read from LISTU and LIST.READU) and the locks (from LIST.READU), both in the lists
 #   S2   the explanation under the row: a waiting row is not a lock and U refuses it; a record lock shows its command; a file lock shows 'filelock'
 #   S3   the session the page runs in is not offered for logout
-#   S4   logout: Esc runs nothing; a wrong number runs nothing; the number runs it - the process ends, the locks are released and B gets the lock it was waiting for
+#   S4   logout: Esc runs nothing; Run alone runs it (no number typed, S.314) - the process ends, the locks are released and B gets the lock it was waiting for
 #   S5   a refresh keeps the cursor on the same user, not the same row, when a lower numbered session signs on above it; the list is read again without a key
 #   S6   unlock: Esc runs nothing; Run releases ONE lock and the holder stays signed on; an id that is a keyword or has a space is refused before the box; a file lock is released
 #   S7   inhibit.login: on and off through the box; the file; a new ordinary session is refused while it is on; the audit lines
@@ -35,6 +35,8 @@
 # 11 Nov 26 dm  The page is the one carried from SD Core on 10 Nov, where F6 and Shift-F6 change the list and Tab does not (Core's S.176).  focus() pressed Tab to reach the locks
 #               list, so every row that needed the cursor on a lock read the sessions list's explanation instead (S2a S2b S2c S6a-S6h), and S8c pressed Tab.  focus() presses F6;
 #               S8c0 (Tab does NOT change the list), S8c00 (Shift-F6), S8c01 and S8c (F6) are Core's rows.
+# 29 Nov 26 dm  S.314 ("drop the typed names"), as Core's 62f3a0f7: S4c went with the number step, S4d is Run alone, S10's Run sends no number; mutant no-typed-number
+#               became logout-number-back (Run refused right after the box).  Written, not run.
 # END-HISTORY
 import getpass
 import importlib.util
@@ -121,7 +123,10 @@ end
 MUTANTS = {
     # name: (old text of the sandbox's tool_sessions, new text, the row ids that must fail and no others, the last section run)
     "logout-own": ("   if uid = @userno then\n      msg = 'that is the session you are in; Ctrl-Q leaves the page'\n      return\n   end\n", "", ["S3"], "S3"),
-    "no-typed-number": ("   typed = uid\n", "   typed = ''\n", ["S4"], "S4"),
+    # 29 Nov 26 (S.314): no number is typed after Run.  This mutant brings a number step back the way a person would meet it: Run alone runs nothing
+    "logout-number-back": ("the entry is cleared instead and the locks it held are released.'\n   call $tk_confirm(sent, el, notyped, res, cmsg)\n",
+                           "the entry is cleared instead and the locks it held are released.'\n   call $tk_confirm(sent, el, notyped, res, cmsg)\n   if res = 'run' then\n      res = 'wrong'\n      cmsg = sysmsg(11821)\n   end\n",
+                           ["S4"], "S4"),
     "cursor-by-row": ("      for i = 1 to ns\n         if udata<i, 1> = sel.u then", "      for i = 1 to 0\n         if udata<i, 1> = sel.u then", ["S5"], "S5"),
     "unlock-unsafe-id": ("         word = uid2\n         gosub plain.word\n         if plain then", "         word = uid2\n         plain = 1\n         if plain then", ["S6"], "S6"),
 }
@@ -454,7 +459,7 @@ def section_s3(p):
     p.key("l", 1.0)
     T = norm(p.text())
     arow("S3", "L on the session the page runs in says so, opens no box, and runs nothing",
-         "that is the session you are in" in st(p.h) and "Type the number" not in T and "tool run" not in (audit_new(a0) or ""), repr((st(p.h), T[-200:])))
+         "that is the session you are in" in st(p.h) and "Type the number" not in T and "tool run" not in (audit_new(a0) or ""), repr((st(p.h), T[-200:])))     # stale-ok (S.314: the old text must be gone)
 
 
 def section_s4(p, a, b, ua, ub):
@@ -463,20 +468,16 @@ def section_s4(p, a, b, ua, ub):
     a0 = audit_off()
     p.key("l", 1.5)
     T = norm(p.text())
-    arow("S4a", "L shows the command, what it does and that the number is typed again", ("logout %d" % ua) in T and "Type the number %d" % ua in T and "the entry is cleared instead" in T, T[-700:])
+    arow("S4a", "L shows the command and what it does, and asks for no number to be typed (S.314)", ("logout %d" % ua) in T and "Type the number" not in T and "the entry is cleared instead" in T, T[-700:])     # stale-ok (S.314: the old text must be gone)
     p.key("esc", 1.2)
     arow("S4b", "Esc runs nothing: the session is alive and the audit trail has no run line", "nothing was run" in st(p.h) and a.alive() and pid_alive(a.p.pid) and "tool run" not in (audit_new(a0) or ""), repr((st(p.h), a.alive())))
+    # S4c (a number that is not the session's runs nothing) went with the number step (S.314, 29 Nov 26, the owner: "drop the typed names"); S4d is Run alone
     p.typed("l", idle=1.3)
-    p.typed("r", idle=1.3)
-    p.typed("999\r", idle=1.8)
-    arow("S4c", "a number that is not the session's runs nothing", a.alive() and pid_alive(a.p.pid) and "tool run" not in (audit_new(a0) or "") and any(r[0] == ua for r in lock_table()), repr((st(p.h), audit_new(a0))))
-    if MUTANT == "no-typed-number":                 # the mutant ran the logout at the Run above: the rows after this one depend on A being alive
-        return
-    p.typed("l", idle=1.3)
-    p.typed("r", idle=1.3)
-    p.typed("%d\r" % ua, idle=2.5)
+    p.typed("r", idle=2.5)
     new = audit_new(a0) or ""
-    arow("S4d", "the number typed: the audit trail has the page's line with the command and its status 0", re.search(r"tool run app=tool\.sessions command=logout %d status=0$" % ua, new, re.M) is not None, repr(new[-300:]))
+    arow("S4d", "Run, and nothing asks for the number: the audit trail has the page's line with the command and its status 0", re.search(r"tool run app=tool\.sessions command=logout %d status=0$" % ua, new, re.M) is not None, repr(new[-300:]))
+    if MUTANT == "logout-number-back":              # the mutant ran nothing at that Run: the rows after this one wait for A to end, and depend on it
+        return
     ended = a.wait(20)
     p.idle(0.8)
     arow("S4e", "the session A is gone: its process ended, LISTU does not list it, and the page says it asked", ended and not pid_alive(a.p.pid) and ua not in users_now() and ("Force logout initiated for user %d" % ua) in st(p.h), repr((ended, st(p.h))))
@@ -573,8 +574,7 @@ def section_s10(p):
     p.key("l", 1.5)
     T = norm(p.text())
     arow("S10c", "L offers the logout of a session whose process is gone, and the box says the entry is cleared instead", ("logout %d" % ue) in T and "the entry is cleared instead" in T, T[-500:])
-    p.typed("r", idle=1.3)
-    p.typed("%d\r" % ue, idle=2.5)
+    p.typed("r", idle=2.5)
     new = audit_new(a0) or ""
     arow("S10d", "Run: the verb says it reaped the user because the process was gone (the page shows that line), LISTU no longer lists the user and LIST.READU no longer shows its lock; the page's audit line has the command",
          ("LOGOUT reaped user %d" % ue) in st(p.h) and "process was gone" in st(p.h) and ue not in users_now() and not any(u == ue for u, *_ in lock_table()) and re.search(r"command=logout %d status=0$" % ue, new, re.M) is not None, repr((st(p.h), users_now(), lock_table(), new[-200:])))

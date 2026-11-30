@@ -35,6 +35,7 @@
 * 22 Nov 26 dm  Carried from SD Core, S.301 (owner; Windows row 382): after a change to a parameter that takes effect at a restart, and only when the file and
 *               the running SD then differ, $tk_restart's box asks whether to restart SD now (why, everyone signed out, Restart or Not now); take.screen
 *               takes the page again when Restart was chosen and SD did not restart.  And the S.305 fix: with the AI line the body's clear stops above it.
+* 29 Nov 26 dm  S.314: the confirm call passes no name (it asked none; the routine no longer takes one).
 * END-HISTORY
 *
 * START-DESCRIPTION:
@@ -842,7 +843,6 @@ change.param:
       return
    end
    sent = 'set.config ' : downcase(k) : ' ' : nv
-   typed = ''
    el = ''
    el<-1> = 'Sets ' : k : ' to ' : nv : ' in ' : conf.path : ' (now ' : old.f : '; the default is ' : (if pdef<i> = '' then 'none' else pdef<i>) : '). The line is replaced where it is, every other line is kept, and the file as it is now is kept beside it as sd.conf.bak.'
    if peff<i> = 'restart' then
@@ -851,7 +851,7 @@ change.param:
       el<-1> = 'Sessions started after this read the new value. This session, and any that are already running, keep ' : fo : '.'
    end
    el<-1> = 'The verb makes the change and writes one line to the audit trail.'
-   call $tk_confirm(sent, el, typed, res, cmsg)
+   call $tk_confirm(sent, el, '', res, cmsg)
    if res # 'run' then
       msg = cmsg
       return

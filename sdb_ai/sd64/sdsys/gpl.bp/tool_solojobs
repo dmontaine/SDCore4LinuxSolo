@@ -14,6 +14,7 @@
 *               person's own (set.job), a job's command is any SD command they type, and making or changing one needs the account password, typed in the form.
 *               A program of its own name (Core's tool_jobs cites Core's messages), listed for the parity audit.
 * 22 Nov 26 dm  Carried from SD Core (68856fc1), S.300: the status line shows the verb's last message whole ($tk_capt), not only the last of its lines.
+* 29 Nov 26 dm  S.314, the owner: "drop the typed names" - D deletes a job on Run in its box; the job's name is not typed.
 * END-HISTORY
 *
 * START-DESCRIPTION:
@@ -22,8 +23,8 @@
 *
 *   For every session of the account (the jobs are the person's own).  A full-screen page, in the toolkit's frame (140 columns by 43 lines at least), with one box:
 *   the jobs SET.JOB lists - each one's name, schedule, command, when it runs next and how its last run ended - and whether jobs are on (SET.JOBS.ACCESS, the
-*   administrator's switch; off as delivered, and then nothing can be made or run).  N makes a job, C changes the selected one's schedule or command, D deletes it (its
-*   name is typed in the box) and R starts it now.
+*   administrator's switch; off as delivered, and then nothing can be made or run).  N makes a job, C changes the selected one's schedule or command, D deletes it (after
+*   its box) and R starts it now.
 *
 *   N AND C ASK FOR THE ACCOUNT PASSWORD in the form's masked field, every time.  A job's command may hold spaces and quotes, which no $tk_run word can carry, so the
 *   page writes the action, the name, the schedule, the command and the password to its hand-over file (@sdsys/$jobsho/req, a directory of mode 0700) and runs
@@ -616,7 +617,7 @@ hand.over:
    if ho.err # '' then os.execute "rm -f '" : hf : "'"
    return
 
-* D: the name is typed in the box
+* D: Run in the box is the one step (S.314)
 job.delete:
    if jn = 0 then
       msg = 'there is no job to delete'
@@ -634,8 +635,8 @@ job.delete:
    gosub sched.words
    el = ''
    el<-1> = 'The job ' : fname : ' stops: its timer is switched off and removed, then its definition.  It ran ' : jcmd<ji> : ' ' : sw : '.'
-   el<-1> = 'A run already going is stopped.  Type the name of the job to delete it.'
-   call $tk_confirm(sent, el, fname, res, cmsg)
+   el<-1> = 'A run already going is stopped.'
+   call $tk_confirm(sent, el, '', res, cmsg)
    if res = 'run' then
       gosub run.sent
       gosub read.jobs

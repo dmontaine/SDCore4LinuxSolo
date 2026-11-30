@@ -373,3 +373,8 @@ messages/11761
 messages/11985
 messages/11986
 messages/11987
+#
+# After LS2.0-0, 29 Nov 26 (S.314, the owner: "drop the typed names"): the two texts of the confirm box's typed-name step, printed by nothing
+# once the step went.  Their numbers are never reused (test-msgreserved-units.py RETIRED).
+messages/11810
+messages/11813

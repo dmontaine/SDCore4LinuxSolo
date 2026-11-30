@@ -1,7 +1,24 @@
 After LS2.0-0 - in progress
 ---------------------------
 
-No changes yet.
+29 Nov 26  THE ADMINISTRATOR PAGES NO LONGER ASK YOU TO TYPE A NAME: RUN IN THE BOX IS THE ONE STEP.
+
+             What        - Every full-screen page shows the exact command (or the record it will write or delete) in
+                           its box, with what it does, and runs it when you choose Run, by its letter, by a click or
+                           by moving to it. The second box that asked you to type a name, a word or a number before
+                           it would run is gone everywhere: deleting a file, a dictionary item, an index, a VOC
+                           entry, a catalog entry, a saved query or a job; replacing a saved query; clearing a file;
+                           logging a session out; restoring a backup; a bulk update and its undo; opening the API or
+                           ssh door to other computers; turning a gate on; choosing the AI provider, Custom or a
+                           certificate file; allowing a program on the Bypass programs page; and turning the
+                           Terminal tile off.
+             Why         - The owner wanted one step to confirm an action, not two (SD Core for Linux made the same
+                           change the same day).
+             Does NOT    - Make Run the default: Cancel is still the button Enter chooses, and Esc still cancels, so
+                           Enter alone never runs anything. It does not change what any command does, the checks a
+                           page makes before it shows the box, or the commands typed at the prompt. A program that
+                           calls !tkconfirm keeps its seven arguments; the third (the name) is now ignored.
+                           Messages 11810 and 11813 are deleted.
 
 LS2.0-0 - released 23 Nov 2026
 ------------------------------

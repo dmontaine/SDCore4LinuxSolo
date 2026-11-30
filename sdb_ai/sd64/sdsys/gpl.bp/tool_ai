@@ -36,6 +36,8 @@
 *               140 by 43: the panes are declared once, after the AI line has taken its row; the text inside the boxes starts at tx (pr.x + 2, every box being
 *               at column 1); F5 sits after Ctrl-K and F6 repaints the boxes' contents (redraw) as SD Core's does; model.text sits before the layout; the
 *               mouse rows are counted from (box.y + 1).
+* 29 Nov 26 dm  S.314, the owner: "drop the typed names" - selecting a provider, turning the ai gate on, Custom and a certificate file run on Run
+*              in their box; nothing is typed.
 * END-HISTORY
 *
 * START-DESCRIPTION:
@@ -56,8 +58,8 @@
 *
 *   THE PAGE KEEPS NO SETTING ITSELF.  What it shows it reads from the AI helper (KERNEL(K$AI.STATUS): the connection details, the models, whether a key is set,
 *   the gate, the limits - never a key).  Every change is a SET.AI sentence shown with its effect in a box answered
-*   Run or Cancel (Cancel is what Enter chooses) and run by $tk_runx; selecting a provider, turning the gate on, a certificate file and Custom ask for a
-*   name to be typed, as turning on any switch that reaches beyond SD does.  THE KEY IS TYPED IN THE SETUP DIALOG (S), in a password entry, and handed to the helper
+*   Run or Cancel (Cancel is what Enter chooses) and run by $tk_runx; Run in that box is the
+*   one step (S.314: no name is typed).  THE KEY IS TYPED IN THE SETUP DIALOG (S), in a password entry, and handed to the helper
 *   at once through a hand-over file (SET.AI KEY p HANDOVER), so it passes through this session; it is never shown, never on a command line and never in the audit
 *   trail.  SET.AI KEY p at the prompt keeps a key out of SD altogether.  Nothing is turned on by opening the page.
 *
@@ -422,10 +424,10 @@ draw.effect:
       if p = sel then
          lines<-1> = 'Selected: ' : (if pnm<pi> = '' then 'Custom' else pnm<pi>) : ' is the provider in use.  Enter stops using it, which turns the AI off.'
       end else
-         lines<-1> = 'Selected: ' : (if pnm<pi> = '' then 'Custom' else pnm<pi>) : ' is not in use.  Enter makes it the provider in use (you type its name to confirm).'
+         lines<-1> = 'Selected: ' : (if pnm<pi> = '' then 'Custom' else pnm<pi>) : ' is not in use.  Enter makes it the provider in use (after a box).'
       end
    end else
-      lines<-1> = 'Selected: ' : anm<ci> : (if ast = 1 then ' may use the AI.  Enter turns that off (at the next request).' else ' may not use the AI.  Enter turns it on (you type ai to confirm; at the next request).')
+      lines<-1> = 'Selected: ' : anm<ci> : (if ast = 1 then ' may use the AI.  Enter turns that off (at the next request).' else ' may not use the AI.  Enter turns it on (after a box; at the next request).')
    end
    gosub wrap.lines
    for r = 1 to EV
@@ -599,9 +601,9 @@ valid.word:
    end
    return
 
-* The sentence in sent, its effect in el, the name to be typed in typed (null for Run / Cancel); every sentence is a SET.AI one (the wider word set of $tk_runx)
+* The sentence in sent, its effect in el (Run is the one step, S.314); every sentence is a SET.AI one (the wider word set of $tk_runx)
 confirm.and.run:
-   call $tk_confirm(sent, el, typed, res, cmsg)
+   call $tk_confirm(sent, el, '', res, cmsg)
    if res = 'run' then
       call $tk_runx(allow.set, sent, out, st, err)
       if err # '' then
@@ -629,12 +631,10 @@ select.provider:
    el = ''
    if p = sel then
       sent = 'set.ai provider none'
-      typed = ''
       el<-1> = 'The AI will be off: no provider will be selected.'
       el<-1> = 'The model, the key and the ai gate stay as they are.'
    end else
       sent = 'set.ai provider ' : p
-      typed = p
       el<-1> = 'From now on, while the ai gate is on, ' : nm.s : ' will be used.'
       host = field(purl<pi>, '/', 3)
       if host # '' then el<-1> = 'The text they send leaves this machine for ' : host : ' over https.'
@@ -656,11 +656,9 @@ toggle.gate:
    on.now = (ast = 1)
    sent = 'set.ai gate ' : (if on.now then 'off' else 'on')
    el = ''
-   typed = ''
    if on.now then
       el<-1> = 'This account will no longer be able to send anything to the AI.  Nothing else changes: the provider, model and key stay.'
    end else
-      typed = 'ai'
       lpid = sel
       gosub locate.prov
       k = lpr
@@ -1145,7 +1143,6 @@ do.clearkey:
       return
    end
    sent = 'set.ai key ' : p : ' clear'
-   typed = ''
    el = ''
    el<-1> = 'The key for ' : nm.s : ' will be removed from the AI helper.  The AI cannot be used with it until a key is set again (press S).'
    gosub confirm.and.run
@@ -1216,7 +1213,6 @@ do.custom:
    repeat
    call $tk_form('close', ctx, '', '', '')
    sent = 'set.ai custom ' : v1 : ' ' : v2 : ' ' : v3 : ' ' : v4 : ' ' : v5 : ' ' : v6
-   typed = 'custom'
    el = ''
    el<-1> = 'Custom will go to ' : field(v2, '/', 3) : ' over https, with the certificate checked, and the key is sent only to that address.'
    el<-1> = 'The helper checks the address again.  It is not used until you check Custom and set its key and model (S).'
@@ -1230,7 +1226,6 @@ do.dropcustom:
       return
    end
    sent = 'set.ai custom clear'
-   typed = ''
    el = ''
    el<-1> = 'The Custom connection is removed.  The helper refuses this while Custom is the provider in use.'
    gosub confirm.and.run
@@ -1256,10 +1251,8 @@ do.ca:
    sent = 'set.ai ca ' : cv
    el = ''
    if cv = '-' then
-      typed = ''
       el<-1> = 'The helper will trust the system store of certificate authorities only (the delivered state).'
    end else
-      typed = 'ca'
       el<-1> = 'The helper will trust ONLY the authorities in ' : cv : ', not the system store.'
       el<-1> = 'Whoever holds a key of one of those authorities can read what accounts send and the AI key.  Use a file you trust.'
    end
@@ -1281,7 +1274,6 @@ do.limit:
       return
    end
    sent = 'set.ai limit ' : ln : ' ' : lv
-   typed = ''
    el = ''
    el<-1> = 'The limit ' : ln : ' will be ' : lv : ' (it is ' : lim<lk> : ' now).  The helper checks the range.'
    el<-1> = 'requests-hour and tokens-day count what each account sends; the other four cap one request.'

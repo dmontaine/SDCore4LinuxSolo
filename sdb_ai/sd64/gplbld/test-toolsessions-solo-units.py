@@ -92,8 +92,9 @@ def checks(raw):
     lo = block(pg, "do.logout")
     i_own = lo.find("if uid = @userno then")
     i_sent = lo.find("sent = 'logout ' : uid")
-    ck("SS4", "LOGOUT: the session you are in is refused BEFORE the sentence is built, and a session whose logout is pending is NOT refused (asking again is how a dead one is cleared); the sentence is 'logout ' + the user number read from the list; the number is typed again (typed = uid)",
-       0 < i_own < i_sent and lo.count("sent = ") == 1 and "typed = uid" in lo and "uid = v<1, 1>" in lo and "call $tk_confirm(sent, el, typed, res, cmsg)" in lo and "USR$LOGOUT" not in lo
+    ck("SS4", "LOGOUT: the session you are in is refused BEFORE the sentence is built, and a session whose logout is pending is NOT refused (asking again is how a dead one is cleared); the sentence is 'logout ' + the user number read from the list; Run in the box is the one step (29 Nov 26, SD Core S.314: the number is not typed again, nothing assigns typed, no text asks for it)",
+       0 < i_own < i_sent and lo.count("sent = ") == 1 and not re.search(r"\btyped\b", lo) and "Type the number" not in lo and "uid = v<1, 1>" in lo and "call $tk_confirm(sent, el, notyped, res, cmsg)" in lo and "USR$LOGOUT" not in lo
+       and pg.count("notyped = ''") == 1 and "type the number" not in pg.lower()
        and re.search(r"if uid = @userno then\s*\n\s*msg = '[^']*'\s*\n\s*return\s*\n\s*end", lo) is not None, "%s %s" % (i_own, i_sent))
     us = block(pg, "unlock.sentence")
     ck("SS5", "UNLOCK: a waiting row is refused; the file number and the user number must be numbers the verb takes (1 to 4 and 1 to 5 digits); a file lock is 'filelock'; a record lock carries the record id only after plain.word; the words come from the lock read",
@@ -187,7 +188,9 @@ MUTANTS = [
     ("the page writes a file", "SS3", sub("page", "   notyped = ''", "   notyped = ''\n   write 'x' to acc.f, 'y'")),
     ("the session you are in can be logged out", "SS4", sub("page", "   if uid = @userno then\n      msg = 'that is the session you are in; Ctrl-Q leaves the page'\n      return\n   end\n", "")),
     ("a pending logout is refused (a dead session could then never be cleared)", "SS4", sub("page", "   if uid = @userno then\n      msg = 'that is the session you are in; Ctrl-Q leaves the page'\n      return\n   end\n", "   if uid = @userno then\n      msg = 'that is the session you are in; Ctrl-Q leaves the page'\n      return\n   end\n   if bitand(v<1, 4>, USR$LOGOUT) then\n      msg = 'pending'\n      return\n   end\n")),
-    ("the number is not typed again", "SS4", sub("page", "   typed = uid\n", "   typed = ''\n")),
+    # 29 Nov 26 (SD Core S.314): the mutant that took the typed number away now brings it back, in each way, and must be caught
+    ("the number is typed again", "SS4", sub("page", "the locks it held are released.'\n   call $tk_confirm(sent, el, notyped, res, cmsg)\n", "the locks it held are released.'\n   typed = uid\n   call $tk_confirm(sent, el, typed, res, cmsg)\n")),
+    ("the box asks for the number again", "SS4", sub("page", "is already gone, the entry is cleared instead and the locks it held are released.'\n", "is already gone, the entry is cleared instead and the locks it held are released.'\n   el<-1> = 'Type the number ' : uid : ' to be sure it is this session you mean.'\n")),
     ("logout takes the cursor's number from the wrong place", "SS4", sub("page", "   uid = v<1, 1>\n   if uid = @userno then", "   uid = v<1, 2>\n   if uid = @userno then")),
     ("a waiting row can be unlocked", "SS5", sub("page", "      case utyp = 'WAIT'\n         uwhy = 'A waiting row is not a lock.'", "      case @false\n         uwhy = 'A waiting row is not a lock.'")),
     ("a file lock is released as a record", "SS5", sub("page", "usent = 'unlock file ' : ufile : ' user ' : uuser : ' filelock'", "usent = 'unlock file ' : ufile : ' user ' : uuser : ' all'")),

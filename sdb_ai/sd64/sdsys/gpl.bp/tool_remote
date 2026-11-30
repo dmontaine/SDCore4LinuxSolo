@@ -31,6 +31,7 @@
 * 16 Nov 26 dm  Carried from SD Core (853870e6), S.244, the owner's page rules: A and S choose open, local or off from a list that starts on off (Solo's
 *              doors keep their three words); N's entries open empty, its defaults beside them, and Files is a choice; the box wants the word open, in either case.
 * 22 Nov 26 dm  Carried from SD Core (68856fc1), S.300: the status line shows the verb's last message whole ($tk_capt), not only the last of its lines.
+* 29 Nov 26 dm  S.314, the owner: "drop the typed names" - opening the API or the ssh door runs on Run in its box; the word open is not typed.
 * END-HISTORY
 *
 * START-DESCRIPTION:
@@ -39,7 +40,7 @@
 *
 *   A full-screen page, in the toolkit's frame (140 columns by 43 lines at least), of six views, chosen with the keys 1 to 6:
 *     1  the doors     REMOTE.API and REMOTE.SSH with no keyword, which report what the machine says (the socket unit and the firewall read back, not an intention): the list is their words.
-*                      A changes the API (ON, LOCAL or OFF) and S changes ssh (ON or OFF); ON opens the firewall for other computers, so its box wants the word OPEN typed.
+*                      A changes the API (ON, LOCAL or OFF) and S changes ssh (ON or OFF); ON opens the firewall for other computers, and its box says so.
 *     2  routes        every USER account with the doors it has (ssh, api, files, files-write, files-admin) and the NET gate, and in words how that account can be reached.  It only
 *                      shows: the switches are TOOL.GATES's.
 *     3  servers       the SDNet servers of the servers file (!netdefs): name, host:port, the remote account and the mode, the pin shortened, the local accounts that may use it.  X deletes
@@ -448,7 +449,7 @@ draw.detail:
          lines<-1> = 'Each door is off, local or open. OFF: there is no listener at all. LOCAL: it answers on 127.0.0.1 only, so only this computer can connect. OPEN: it answers on every address, so other computers can connect. The API is port 4249; ssh is the ssh server of SD itself, on port 4251.'
          lines<-1> = 'The doors are your own systemd units: no sudo is used and no firewall is touched. Where a firewall is running, OPEN reaches nobody until the port is allowed, and the verb then shows the one command that allows it.'
          lines<-1> = 'What is shown above is what is installed, read back after a change, not what this page meant. A and S offer off, local or open in a list that starts on off, show the command and run it after you answer Run.'
-         lines<-1> = 'Open lets other computers reach this one, so its box wants the word open typed (in either case).'
+         lines<-1> = 'Open lets other computers reach this one; its box says so.'
       case view = 2
          lines<-1> = 'A user account is reached by a door only if its Linux user is in the group of that door: sdssh for ssh, sdapi for the whole API, sdfiles for the files-only route (sdfileswrite and sdfilesadmin add what it may do).'
          lines<-1> = 'When sdapi and sdfiles are both held, the API wins. NET is the register switch that lets the account open a file on another SD server. The switches are changed on TOOL.GATES (or modify.account), not here.'
@@ -614,9 +615,9 @@ plain.word:
    next pi
    return
 
-* sent and el are the sentence and its explanation, typed is null or the word to type; the box is shown, the command run when Run was chosen, everything read again, and the verb's words shown
+* sent and el are the sentence and its explanation; the box is shown (Run is the one step, S.314), the command run when Run was chosen, everything read again, and the verb's words shown
 confirm.and.run:
-   call $tk_confirm(sent, el, typed, res, cmsg)
+   call $tk_confirm(sent, el, '', res, cmsg)
    if res = 'run' then
       msg = sysmsg(14172)                                       ;* Making the change (a few seconds)...  17 Nov 26 (S.62 P-4630, the owner's Q9)
       call $tk_frame(ctx, keys, panes<view>, msg)
@@ -637,7 +638,7 @@ confirm.and.run:
 
 * The same box, then the terminal is given to the verb (SET.SERVER's CONNECT step shows a key and asks whether to trust it) and the screen is taken again after it
 confirm.and.hand.over:
-   call $tk_confirm(sent, el, typed, res, cmsg)
+   call $tk_confirm(sent, el, '', res, cmsg)
    if res # 'run' then
       msg = cmsg
       return
@@ -670,7 +671,7 @@ do.api:
    return
 
 * In: door.verb, door.name, door.what, door.port.  The word is chosen from a list (open, local, off; it starts on off, the tightest: SD Core's S.244 (1),
-* carried 16 Nov 26), the command shown in its box and run after Run; open wants the word open typed (taken in either case).
+* carried 16 Nov 26), the command shown in its box and run after Run (Run is the one step, S.314).
 do.door:
    dw = 'open' : @vm : 'local' : @vm : 'off'
    screen pick 'open  - other computers may connect' : @vm : 'local - only this computer' : @vm : 'off   - no listener at all' title door.name : ' (' : upcase(door.verb) : ')' default 3 returning pk else pk = 0
@@ -680,11 +681,9 @@ do.door:
    end
    aw = dw<1, pk>
    sent = door.verb : ' ' : aw
-   typed = ''
    el = ''
    begin case
       case aw = 'open'
-         typed = 'open'
          el<-1> = 'SD listens on port ' : door.port : ' on EVERY address: other computers may connect to ' : door.what : ' of this computer. No firewall is changed; if one is running, the verb shows the command that lets the port through.'
       case aw = 'local'
          el<-1> = 'SD listens on 127.0.0.1:' : door.port : ' only: only this computer may connect.'
@@ -715,7 +714,6 @@ do.delete:
       return
    end
    sent = 'delete.server ' : word
-   typed = ''
    el = ''
    el<-1> = 'The definition of ' : word : ' (' : d<1, 2> : ':' : d<1, 3> : ') is removed from the servers file. No account can open its files after this.'
    el<-1> = 'The verb does not ask; this box is the question. set.server makes the definition again, but its pin must be typed or confirmed again.'
@@ -825,7 +823,6 @@ do.new:
    call $tk_form('close', ctx, '', '', '')
    sent = 'set.server ' : s.name : ' ' : s.host : ' ' : s.port : ' ' : s.acc : ' ' : s.pin : ' ' : s.mode
    if s.accts # '' then sent := ' accounts ' : s.accts
-   typed = ''
    el = ''
    el<-1> = 'The server ' : s.name : ' at ' : s.host : ':' : s.port : ' is defined, entered as account ' : s.acc : ', ' : s.mode : '. An existing definition of that name is replaced after the verb asks.'
    if s.pin = 'connect' then
