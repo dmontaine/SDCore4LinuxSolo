@@ -4,6 +4,7 @@
 * it and/or modify it under the terms of the GNU General Public License, version 3 or later.
 *
 * START-HISTORY:
+* 30 Nov 26 dm  S.316: D's box says "A run already going is let finish.", as SD Core's tool.jobs does: set.job delete no longer stops the run.
 * 20 Nov 26 dm  Windows 365: the N / C form's labels are "Schedule" and "Command" (both were cut at 28 cells) and the schedule entry 20 cells, so "default: daily
 *               02:30" fits beside it; the schedule's forms are said under the entries when the form opens (SCHED.FORMS).
 * 17 Nov 26 dm  S.62 (P-1952): the hand-over folder is made only when it is not there and must then pass SD_FILE_PRIVATE (a real directory, this user's alone);
@@ -635,7 +636,7 @@ job.delete:
    gosub sched.words
    el = ''
    el<-1> = 'The job ' : fname : ' stops: its timer is switched off and removed, then its definition.  It ran ' : jcmd<ji> : ' ' : sw : '.'
-   el<-1> = 'A run already going is stopped.'
+   el<-1> = 'A run already going is let finish.'
    call $tk_confirm(sent, el, '', res, cmsg)
    if res = 'run' then
       gosub run.sent

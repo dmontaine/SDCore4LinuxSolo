@@ -10,6 +10,9 @@
 *               name rule, the five schedules and their OnCalendar; what differs is forced by Solo having no root and one user: a job's command is the
 *               user's own SD command, not an id from the root helper's list, the units are the user's own (~/.config/systemd/user), and the
 *               definitions are a private file of the tree ($jobs) rather than root's.  Listed for the parity audit.
+* 30 Nov 26 dm  DELETE lets a run already going finish (S.316: found by the behaviour comparison, confirmed by SD Core for Windows' agent 30 Nov):
+*               remove.units no longer stops the job's service, as SD Core's sd-elevate job-delete and both Windows versions do not.  The timer still
+*               goes first, so nothing new is started.
 * END-HISTORY
 *
 * START-DESCRIPTION:
@@ -572,9 +575,10 @@ enable.timer:
    u.rc = rc
    return
 
-* jname in; u.ok, u.rc out.  The timer disabled and stopped, a running service stopped, both files removed, the manager told.  Judged on the files being gone.
+* jname in; u.ok, u.rc out.  The timer disabled and stopped, both files removed, the manager told.  Judged on the files being gone.
+* A run already going is let finish, as SD Core's job-delete does (sd-elevate: "the timer goes FIRST ... a run already going is let finish").
 remove.units:
-   cmd = SYSTEMCTL : ' disable --now ' : UNIT.PFX : jname : '.timer >/dev/null 2>&1; ' : SYSTEMCTL : ' stop ' : UNIT.PFX : jname : '.service >/dev/null 2>&1; '
+   cmd = SYSTEMCTL : ' disable --now ' : UNIT.PFX : jname : '.timer >/dev/null 2>&1; '
    cmd := "rm -f -- '" : unit.dir : "/" : UNIT.PFX : jname : ".timer' '" : unit.dir : "/" : UNIT.PFX : jname : ".service'; " : SYSTEMCTL : ' daemon-reload; '
    cmd := "[ ! -e '" : unit.dir : "/" : UNIT.PFX : jname : ".timer' ] && [ ! -e '" : unit.dir : "/" : UNIT.PFX : jname : ".service' ]"
    gosub run.cmd

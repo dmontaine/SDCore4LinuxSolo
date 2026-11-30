@@ -1,6 +1,17 @@
 After LS2.0-0 - in progress
 ---------------------------
 
+30 Nov 26  DELETING A SCHEDULED JOB LETS A RUN THAT HAS ALREADY STARTED FINISH.
+
+             What        - set.job delete, and D on the scheduled jobs page (tool.jobs), switch the job's timer off and
+                           remove it, then the definition, and no longer stop a run of the job that is going at that
+                           moment: it finishes. The page's box says "A run already going is let finish."
+             Why         - SD Core for Linux and both Windows versions have always let it finish; Solo was the one
+                           version that stopped it, and nothing in its purpose (one user) explains the difference.
+             Does NOT    - Start the job again: its timer goes first. It does not change the uninstaller, which still
+                           stops every job's run, or set.jobs.access off, after which every run is refused when it
+                           starts.
+
 30 Nov 26  THE INSTALLER ASKS ABOUT SSH AND THE API AS TWO MENUS, AND TAKES THE TIGHTEST WHEN YOU PRESS ENTER.
 
              What        - installsdsolo.sh asks about ssh first, then the API, each as a numbered menu, as SD Core

@@ -20,6 +20,7 @@ user's own timers; the plan is .claude/plan-s247-solo-jobs.md in SD Core for Lin
   J8  RUN.JOB runs only as the one-shot "run.job <name>", asks the switch at every run, audits the start and the end, and EXECUTEs the definition's command
   J9  RESTORE is the installer's internal session's word only
   J10 the page runs SET.JOB and nothing else, through $tk_run after a box answered Run; N and C have a masked password field; D deletes on Run in its box, no name typed (29 Nov 26, SD Core S.314)
+  J10b DELETE lets a run already going finish, as SD Core's job-delete (30 Nov 26, S.316): the timer is switched off, no service is stopped; the page says so
   J11 the deleter removes the job units first (timers disabled, services stopped, files gone) - RUN here on a scratch directory with systemctl a stub -
       and keeps $jobs with the data; the installer's kept-tree test and the stage's reload take $jobs; the stage gives the timers back after a reload
   J12 the messages the programs cite exist, and the VOC records name the programs
@@ -199,6 +200,12 @@ def checks(raw):
        and all(a.strip() == "''" for a in re.findall(r"call \$tk_confirm\([^,]*,[^,]*,([^,]*),", pg))
        and block(pg, "job.confirm").find("call $tk_confirm(sent, el, '', res, cmsg)") < block(pg, "job.confirm").find("gosub hand.over")
        and not re.search(r"^\s*(?:execute|perform|chain|write[uv]?|delete[uv]?)\b", pg, re.M))
+    # J10b - 30 Nov 26 (S.316, as SD Core's sd-elevate job-delete and both Windows versions): DELETE lets a run already going finish.  set.job's
+    # remove.units switches the timer off first and stops no service; the page's D box says the run finishes.
+    ru = block(jb, "remove.units")
+    ck("J10b", "DELETE lets a run already going finish, as SD Core's: remove.units disables the timer and stops no service; the page says 'A run already going is let finish.'",
+       ru != "" and "' disable --now ' : UNIT.PFX : jname : '.timer" in ru and "' stop '" not in ru and ".service >/dev/null" not in ru
+       and "el<-1> = 'A run already going is let finish.'" in block(pg, "job.delete") and "is stopped" not in block(pg, "job.delete"))
 
     # J11
     r, why = run_remove_job_units(raw["deleter"])
@@ -255,12 +262,14 @@ MUTANTS = [
     ("the page may run another command", "J10", sub("page", "allow = 'set.job'", "allow = 'set.job sh'")),
     ("the password is shown as typed", "J10", sub("page", "@vm : 'Account password' : @vm : 34 : @vm : 64 : @vm : 1", "@vm : 'Account password' : @vm : 34 : @vm : 64 : @vm : ''")),
     # 29 Nov 26 (SD Core S.314): mutants that bring the typed name back to D
-    ("D asks for the job's name typed again", "J10", sub("page", "   el<-1> = 'A run already going is stopped.'\n   call $tk_confirm(sent, el, '', res, cmsg)", "   el<-1> = 'A run already going is stopped.'\n   call $tk_confirm(sent, el, fname, res, cmsg)")),
-    ("D tells the person to type the name again", "J10", sub("page", "   el<-1> = 'A run already going is stopped.'\n", "   el<-1> = 'A run already going is stopped.  Type the name of the job to delete it.'\n")),
+    ("D asks for the job's name typed again", "J10", sub("page", "   el<-1> = 'A run already going is let finish.'\n   call $tk_confirm(sent, el, '', res, cmsg)", "   el<-1> = 'A run already going is let finish.'\n   call $tk_confirm(sent, el, fname, res, cmsg)")),
+    ("D tells the person to type the name again", "J10", sub("page", "   el<-1> = 'A run already going is let finish.'\n", "   el<-1> = 'A run already going is let finish.  Type the name of the job to delete it.'\n")),
+    ("delete stops a run already going", "J10b", sub("job", "   cmd = SYSTEMCTL : ' disable --now ' : UNIT.PFX : jname : '.timer >/dev/null 2>&1; '\n", "   cmd = SYSTEMCTL : ' disable --now ' : UNIT.PFX : jname : '.timer >/dev/null 2>&1; ' : SYSTEMCTL : ' stop ' : UNIT.PFX : jname : '.service >/dev/null 2>&1; '\n")),
+    ("the page says the run is stopped", "J10b", sub("page", "   el<-1> = 'A run already going is let finish.'\n", "   el<-1> = 'A run already going is stopped.'\n")),
     ("the deleter leaves the timers", "J11", sub("deleter", 'rm -f "$d"/sd-solo-job-*.timer "$d"/sd-solo-job-*.service', 'rm -f "$d"/sd-solo-job-*.service')),
     ("the deleter does not keep $jobs", "J11b", sub("deleter", "'$cred' '$jobs' accounts sd-tls", "'$cred' accounts sd-tls")),
     ("the stage does not restore", "J11b", sub("stage", "jr_out=\"$(sdi SET.JOB RESTORE 2>&1)\"", "jr_out=\"\"")),
-    ("a cited message is missing", "J12", sub("job", "stop sysmsg(14945)", "stop sysmsg(14899)")),
+    ("a cited message is missing", "J12", sub("job", "stop sysmsg(14945)", "stop sysmsg(99999)")),   # 30 Nov 26: 14899 exists now; 99999 is in no port's range
 ]
 
 
