@@ -58,9 +58,9 @@
 #                                 always port 4249 - fixed, not an option (owner, 2 Oct 2026)
 #   --ssh off|local|open          Solo's own ssh listener, your choice in every install;
 #                                 always port 4251 - fixed, not an option.  Sign-in: your Linux password, or a key.
-#                                 DEFAULT local (on, this computer only), as Windows Solo's is, and the ssh server
-#                                 package (openssh-server) is installed if it is missing: --ssh off declines it.
-#                                 With --skip-packages and no sshd the default is off.  The API's default is off.
+#                                 DEFAULT the tightest, as SD Core's: off when no ssh server (sshd) is installed,
+#                                 local (this computer only) when one is; local or open installs the ssh server
+#                                 package (openssh-server) if it is missing.  The API's default is off.
 #                                 Three wrong passwords from one address within ten minutes lock that address for ten.
 #                                 No key is asked for or added: after the install, bash <home>/tools/solo-ssh.sh key-add <home> FILE
 #   --os-access none|sh|os|both   the answer to the question "turn on the shell and OS access?" (20 Oct 2026, the OS
@@ -136,18 +136,18 @@ RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[0;33m'; NC='\033[0m'
 say()  { printf '%s\n' "$*"; }
 warn() { printf '%b%s%b\n' "$YELLOW" "$*" "$NC"; }
 refuse() { printf '%bREFUSED: %s%b\n' "$RED" "$*" "$NC" >&2; exit 2; }
-# 02 Oct 26 (owner: "match the windows solo behavior"): what ssh becomes when the user did not choose it.  As in
-# SD Core Solo for Windows (sd-solo.iss: the "Install the OpenSSH server" task is offered when no sshd is there
-# and is ticked by default; unticking it leaves ssh not set up), the default is ON for this computer only, and
-# the ssh server package is installed if it is missing; "--ssh off" (or answering off) is the way to decline.
-# The one difference is a Linux one: with --skip-packages the user has forbidden package installation, so a
-# missing sshd turns the default off instead of failing the install.  The function between the markers is run by
-# gplbld/test-sshport-units.py: keep the lines, and keep it free of anything but its arguments.
+# 30 Nov 26 (S.315, SD Core's menus): what ssh becomes when the user did not choose it - the TIGHTEST choice SD Core's installer
+# offers (owner, 29 Nov 2026, of Core: "Linux should never have deviated from that.  If the ssh server is already installed it
+# is not removed and the question to ask about installing the ssh server is not asked"): no ssh server installed -> off (the
+# package is not installed); one installed -> local, this computer only.  This replaces the 2 Oct 2026 default of local with the
+# package installed ("match the windows solo behavior"), which ran against the owner's later rule that the delivered setting is
+# the tight one.  SKIP_PACKAGES no longer changes the answer and is kept as an argument for the callers.  The function between the
+# markers is run by gplbld/test-sshport-units.py: keep the lines, and keep it free of anything but its arguments.
 # BEGIN ssh_default
 ssh_default_choice() {   # ssh_default_choice GIVEN HAVE_SSHD(0|1) SKIP_PACKAGES(0|1) -> off|local|open
-  local given="$1" have="$2" skip="$3"
+  local given="$1" have="$2"
   if [ -n "$given" ]; then echo "$given"; return 0; fi
-  if [ "$have" != "1" ] && [ "$skip" = "1" ]; then echo off; else echo local; fi
+  if [ "$have" = "1" ]; then echo local; else echo off; fi
 }
 # END ssh_default
 fail()   { printf '%bFAILED at: %s%b\n' "$RED" "$*" "$NC" >&2
@@ -843,39 +843,69 @@ fi
 #               network and anything else keeps what this computer alone had - the API OFF (Solo's default, which Core's "no" would have
 #               made local) and ssh this computer only.  --api and --ssh still take off, local or open, and the control file is unchanged.
 #               The explanations moved to GettingStarted 01 (installer text gives options and results).  test-install-access.sh runs it.
+# 30 Nov 26 dm  S.315: SD CORE'S TWO MENUS (installsdcore.sh ACCESS-ASK, owner 29 Nov 2026: "three options for ssh: 1. no ssh server 2. local ssh
+#               access only 3. local and remote ssh access - and then the same type of question for API - of course if the ssh server is already
+#               installed there would be only two ssh options").  ssh first, then the API, as Core asks them; off / local / open are Core's none /
+#               local / remote.  Enter is the tightest offered (ssh_default_choice; the API off); anything else is asked again; an ended input is Enter.
+#               The one Linux-Solo case Core has no flag for: with --skip-packages and no sshd, local or open would be refused below, so ssh is off,
+#               not asked, with a warning naming the two commands that turn it on later.
 # ACCESS-ASK-BEGIN
+have_sshd=0; if command -v sshd >/dev/null 2>&1 || [ -x /usr/sbin/sshd ]; then have_sshd=1; fi
+ssh_default="$(ssh_default_choice "" "$have_sshd" "$skip_pkgs")"
+ssh_off_warn="no ssh server program (sshd) here and --skip-packages: Solo's ssh is OFF.  Install the ssh server package, then: bash <tree>/tools/solo-ssh.sh setup <tree> && bash <tree>/tools/solo-service.sh ssh <tree> local"
+if [ -z "$ssh" ]; then
+  if [ "$interactive" -eq 1 ] && [ "$have_sshd" -eq 1 ]; then
+    say
+    say "The ssh server is already installed; it is kept."
+    say "ssh access to this computer (TCP port $ssh_port):"
+    say "  1) local ssh access only"
+    say "  2) local and remote ssh access"
+    while :; do
+      read -r -p "Choose 1 or 2 (Enter for 1): " ans_ssh < /dev/tty || ans_ssh=""
+      case "$ans_ssh" in
+        ""|1) ssh="local"; break ;;
+        2) ssh="open"; break ;;
+        *) say "Please answer 1 or 2." ;;
+      esac
+    done
+  elif [ "$interactive" -eq 1 ] && [ "$skip_pkgs" -ne 1 ]; then
+    say
+    say "ssh access to this computer (TCP port $ssh_port):"
+    say "  1) no ssh server"
+    say "  2) local ssh access only"
+    say "  3) local and remote ssh access"
+    while :; do
+      read -r -p "Choose 1, 2 or 3 (Enter for 1): " ans_ssh < /dev/tty || ans_ssh=""
+      case "$ans_ssh" in
+        ""|1) ssh="off"; break ;;
+        2) ssh="local"; break ;;
+        3) ssh="open"; break ;;
+        *) say "Please answer 1, 2 or 3." ;;
+      esac
+    done
+  else
+    ssh="$ssh_default"
+    if [ "$ssh" = "off" ] && [ "$skip_pkgs" -eq 1 ]; then warn "$ssh_off_warn"; fi
+  fi
+fi
 if [ -z "$api" ]; then
   if [ "$interactive" -eq 1 ]; then
     say
-    read -r -p "Allow API access from other computers? opens TCP port $api_port (y/N) " yn_api < /dev/tty || yn_api=""
-    case "$yn_api" in [yY]|[yY][eE][sS]) api="open" ;; *) api="off" ;; esac
+    say "SD API access (TCP port $api_port):"
+    say "  1) no API"
+    say "  2) local API access only"
+    say "  3) local and remote API access"
+    while :; do
+      read -r -p "Choose 1, 2 or 3 (Enter for 1): " ans_api < /dev/tty || ans_api=""
+      case "$ans_api" in
+        ""|1) api="off"; break ;;
+        2) api="local"; break ;;
+        3) api="open"; break ;;
+        *) say "Please answer 1, 2 or 3." ;;
+      esac
+    done
   else
     api="off"
-  fi
-fi
-# 02 Oct 26 (owner: "Match Windows as built"): ssh is ON BY DEFAULT, this computer only, as Windows Solo's is
-# (its own sshd is set up wherever OpenSSH is found; only reaching it from other computers is a box,
-# unchecked).  The API stays OFF by default on both.  "off" is still a choice.
-# 02 Oct 26 (owner: "match the windows solo behavior", after a first version that installed the ssh server only
-# when asked): Windows Solo OFFERS "Install the OpenSSH server" when no sshd is there and ticks it by default, so
-# here too the default installs the ssh server package if it is missing, and --ssh off (or an answer of off) is
-# the way to decline.  See ssh_default_choice for the one Linux difference, --skip-packages.
-have_sshd=0; if command -v sshd >/dev/null 2>&1 || [ -x /usr/sbin/sshd ]; then have_sshd=1; fi
-ssh_default="$(ssh_default_choice "" "$have_sshd" "$skip_pkgs")"
-if [ -z "$ssh" ]; then
-  if [ "$interactive" -eq 1 ]; then
-    if [ "$ssh_default" = "off" ]; then
-      ssh="off"
-      warn "no ssh server program (sshd) here and --skip-packages: Solo's ssh is OFF.  Install the ssh server package, then: bash <tree>/tools/solo-ssh.sh setup <tree> && bash <tree>/tools/solo-service.sh ssh <tree> local"
-    else
-      read -r -p "Allow ssh access from other computers? opens TCP port $ssh_port (y/N) " yn_ssh < /dev/tty || yn_ssh=""
-      case "$yn_ssh" in [yY]|[yY][eE][sS]) ssh="open" ;; *) ssh="$ssh_default" ;; esac
-    fi
-  else
-    ssh="$ssh_default"
-    if [ "$ssh" = "off" ]; then
-      warn "no ssh server program (sshd) here and --skip-packages: Solo's ssh is OFF.  Install the ssh server package, then: bash <tree>/tools/solo-ssh.sh setup <tree> && bash <tree>/tools/solo-service.sh ssh <tree> local"
-    fi
   fi
 fi
 # ACCESS-ASK-END

@@ -143,7 +143,7 @@ you**, or `root`, from reading or changing the files directly.
 | Scheduled jobs | SD's own jobs (`set.job`) run one of your SD commands on a systemd timer of yours. **Off as delivered**: `set.jobs.access on`, and off refuses every job at its next run. A job is made or changed only with the account password typed at that moment; it runs as a one-shot command does, signed in with the kept copy of the password, so it adds no way in that `sd-solo` itself does not already give — see Scheduled jobs |
 | The daemon | runs as you, never as root; SD refuses to start as root |
 | Files | mode 0600, directories 0700, from the installer and from every file SD creates (`umask 077`) |
-| ssh | Solo's own listener on port 4251, run by you with no `sudo`; your Linux account name and password (inside ssh's encrypted channel, checked by PAM) or a key, forced into `sd-solo`, no shell, no forwarding; on by default for this computer only, and three wrong passwords from one address lock that address for ten minutes — see ssh access |
+| ssh | Solo's own listener on port 4251, run by you with no `sudo`; your Linux account name and password (inside ssh's encrypted channel, checked by PAM) or a key, forced into `sd-solo`, no shell, no forwarding; off as delivered on a computer with no ssh server, and this computer only on one that has one, unless you choose more at install; three wrong passwords from one address lock that address for ten minutes — see ssh access |
 | The API | off unless chosen at install (managed or not); SCRAM inside TLS 1.3; only the one account — see API access |
 | `sd-solo -internal` | closed once the installer has finished |
 

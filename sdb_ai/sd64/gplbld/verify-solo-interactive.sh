@@ -76,7 +76,8 @@ strip() { sed -e 's/\x1b\[[0-9;?]*[A-Za-z]//g' -e 's/\r//g'; }
 # LSOLO 23: there is no --api-port; the private port goes through the installer's announced test
 # hook, which ptyrun.py hands on in its environment.
 export SDSOLO_TEST_API_PORT=14245
-# 14 Nov 26: ssh is given as --ssh off (Core's yes/no question cannot answer off, and this witness never wanted Solo's sshd); the API question is answered n.
+# 14 Nov 26: ssh is given as --ssh off (this witness never wanted Solo's sshd).  30 Nov 26 (S.315): the API is a menu of three, answered Enter (1, no API),
+# which leaves it off as the y/N question's n did; leg 4 checks it.
 # --viewer none and --start menu: the reader question is asked only when this machine has a known PDF reader, and the start question has its own
 # free check (test-install-start.sh); both made the witness's prompts depend on the machine it runs on.  The shell and OS questions are answered n.
 IA() { local t="$1"; shift; python3 "$here/ptyrun.py" --timeout "$t" --arg --home --arg "$H" --arg --skip-packages --arg --ssh --arg off --arg --viewer --arg none --arg --start --arg menu "$INSTALL" "$@"; }
@@ -109,7 +110,8 @@ answers() {   # answers CONTINUE-ANSWER [typed-global] [reload-answer]  (no seco
   else
     printf '%s\n' expect:'Global password \(leave blank if no SD Core server manages this computer\): ' send:
   fi
-  printf '%s\n' expect:'Allow API access from other computers\? opens TCP port [0-9]+ \(y/N\) ' send:n
+  printf '%s\n' expect:'3\) local and remote API access'
+  printf '%s\n' expect:'Choose 1, 2 or 3 \(Enter for 1\): ' send:
   printf '%s\n' expect:'Keep SD running when you are signed out\? \[Y/n\]' send:n
   printf '%s\n' expect:'Ready to install:'
   printf '%s\n' expect:'Continue\? \[Y/n\]' send:"$1"
@@ -196,11 +198,11 @@ else
   leg "3b a blank global password installs an unmanaged computer" "no \$cred/\$global; mode unmanaged" 1 "global-record=$([ -e "$H/\$cred/\$global" ] && echo present || echo absent) mode=$(sed -n 's/^mode //p' "$H/.sdcore-install")"
 fi
 
-# ---- 4. the API answer took: n leaves the API off, so nothing listens on the port given.
+# ---- 4. the API answer took: Enter (1, no API) leaves the API off, so nothing listens on the port given.
 if ss -ltn 2>/dev/null | grep -q ':14245 '; then
-  leg "4 the API answer 'n' took" "nothing listening on port 14245" 1 "$(ss -ltn 2>/dev/null | grep ':14245' | head -1)"
+  leg "4 the API answer Enter (no API) took" "nothing listening on port 14245" 1 "$(ss -ltn 2>/dev/null | grep ':14245' | head -1)"
 else
-  leg "4 the API answer 'n' took" "nothing listening on port 14245" 0 "nothing"
+  leg "4 the API answer Enter (no API) took" "nothing listening on port 14245" 0 "nothing"
 fi
 
 echo

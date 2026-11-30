@@ -1,6 +1,25 @@
 After LS2.0-0 - in progress
 ---------------------------
 
+30 Nov 26  THE INSTALLER ASKS ABOUT SSH AND THE API AS TWO MENUS, AND TAKES THE TIGHTEST WHEN YOU PRESS ENTER.
+
+             What        - installsdsolo.sh asks about ssh first, then the API, each as a numbered menu, as SD Core
+                           for Linux's installer does. ssh: 1) no ssh server, 2) local ssh access only, 3) local
+                           and remote ssh access; when an ssh server is already installed it is kept and only the
+                           last two are offered. The API: 1) no API, 2) local API access only, 3) local and remote
+                           API access. Enter takes 1. Any other answer is asked again. "Local API access only" is
+                           new at the prompt (it was only --api local before).
+             Why         - the owner (29 Nov 2026), for SD Core: Windows gives these six outcomes and "Linux should
+                           never have deviated from that". Solo follows Core. The default changes too: with no
+                           ssh server installed, pressing Enter (or installing with no terminal and no --ssh) now
+                           leaves ssh off and installs no ssh server package. Before, the default was this computer
+                           only, with the package installed.
+             Does NOT    - Remove an ssh server that is already installed, or change how Solo's own ssh listener
+                           (port 4251) works. --ssh off|local|open, --api off|local|open and the control file's
+                           api= and ssh= are unchanged and still skip the question. An upgrade, and a reload of kept
+                           data, still ask nothing about access. With --skip-packages and no ssh server, ssh is
+                           still off without a question.
+
 29 Nov 26  THE ADMINISTRATOR PAGES NO LONGER ASK YOU TO TYPE A NAME: RUN IN THE BOX IS THE ONE STEP.
 
              What        - Every full-screen page shows the exact command (or the record it will write or delete) in
