@@ -105,6 +105,9 @@ def docs_pages():
     return pages
 
 
+TYPED_ASK = re.compile(r"(?i)\b(asks? you to type|asked to type|type the [a-z' ]*name\b|type ai\b)")   # P22 (S.314)
+
+
 def checks(s):
     rows = []
 
@@ -232,10 +235,15 @@ def checks(s):
     m = s["msgs"]
     ck("P19 messages 11830 to 11832, 11835 and 11838 to 11841 exist, each one line, none with a capital command word",
        all(m[n] and m[n].count("\n") == 1 for n in MSGS) and "load.help" in (m["11832"] or "") and "context.help" in (m["11831"] or ""), repr([n for n in MSGS if not m[n] or m[n].count("\n") != 1]))
+    # 30 Nov 26 (S.314's leftovers, found by SD Core for Windows' sweep): three help records still told the person to type a word
+    # (tool.ai.accounts "type ai", tool.viewers.found the reader's name, tool.menus.tile.terminal the account's name).  None may.
+    typed = sorted(k for k, v in hts.items() if TYPED_ASK.search(v or ""))
+    ck("P22 no help record tells the person to type a name or a word before a change runs (S.314: Run in the box is the one step)", len(hts) >= 12 and not typed, repr(typed))
     return rows
 
 
 MUTANTS = [
+    ("a help record asks for the reader's name typed again (S.314)", "ht.tool.viewers.found", "its effect in a box, and runs it when you choose Run.", "its effect, and asks you to type the reader's name before it runs."),
     ("tk_help looks up a key before testing its characters", "tk_help", "      for ci = 1 to len(k)\n         if index('abcdefghijklmnopqrstuvwxyz0123456789._-', k[ci, 1], 1) = 0 then ok = 0\n      next ci\n", ""),
     ("tk_help allows a longer key", "tk_help", "len(k) >= 1 and len(k) <= 80", "len(k) >= 1"),
     ("tk_help opens another file", "tk_help", "openpath @sdsys : @ds : 'context.help' to hf then", "openpath @sdsys : @ds : 'accounts' to hf then"),

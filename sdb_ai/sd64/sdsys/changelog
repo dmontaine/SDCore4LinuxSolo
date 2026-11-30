@@ -1,6 +1,16 @@
 After LS2.0-0 - in progress
 ---------------------------
 
+30 Nov 26  THE F1 HELP OF THREE PAGES NO LONGER SAYS YOU ARE ASKED TO TYPE A WORD.
+
+             What        - The help (F1 or [?]) of the AI page's gate box, the PDF readers page and the menus page's
+                           Terminal tile said that turning the gate on, allowing a reader, or turning the tile off asks
+                           you to type ai, the reader's name or the account's name. Since 29 Nov the pages ask nothing
+                           typed: they show the command in a box and Run in the box makes the change. The help now
+                           says so.
+             Why         - The pages changed and these three sentences were missed (found by SD Core for Windows).
+             Does NOT    - Change any page or command: only the help text.
+
 30 Nov 26  DELETING A SCHEDULED JOB LETS A RUN THAT HAS ALREADY STARTED FINISH.
 
              What        - set.job delete, and D on the scheduled jobs page (tool.jobs), switch the job's timer off and
