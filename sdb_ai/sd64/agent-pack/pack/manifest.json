@@ -36,7 +36,7 @@
   },
   "core.digest": {
    "chunks": 5,
-   "sha256": "36ac789ad1cbb075fe919d074da9d43885d473e02800a33db1244c1df9fd0b56"
+   "sha256": "2d93731711be172164acb789111f9238719e12a926b4522d0bbe7b8aaf109cd2"
   },
   "core.start": {
    "chunks": 1,
@@ -88,7 +88,7 @@
   },
   "sys.param": {
    "chunks": 58,
-   "sha256": "8c3b91f92d846db1dc32911b2f0788321d0dccad280d4fcce30261b3b1ab013d"
+   "sha256": "f2a1f9db58d9e33346e2835715b21c537ebd412f18e94de76624c0bf1dca5060"
   },
   "sys.releases": {
    "chunks": 1,
@@ -128,8 +128,8 @@
  "parts": {
   "core.md": {
    "chunks": 6,
-   "sha256": "68fb36230202e4d24af86f3bfa59f266fb722f8f8f6ac5c03c4d6478fdce9cb3",
-   "words": 2780
+   "sha256": "b513a61fee089019e2cbb6362742a2426a20dead90ceaeb4d20ea4e5f4b3df16",
+   "words": 2764
   },
   "examples/dictionary-items.md": {
    "chunks": 69,
@@ -142,7 +142,7 @@
    "words": 625
   },
   "index.json": {
-   "sha256": "042c75b1b536e27855d3f3acd4f5bcc887efaae6d817c02c1500d210ad925dea"
+   "sha256": "581a50c474dd30333622c7bce8fdafb9254b818d2e3da2de2d95ced23b39f540"
   },
   "reference/basic-functions.md": {
    "chunks": 267,
@@ -176,7 +176,7 @@
   },
   "reference/system.md": {
    "chunks": 59,
-   "sha256": "b74224d3618ca66c37eedd6f266f3a3a28fb5c62ff5f98a9738413e6a91388d2",
+   "sha256": "8da88e1b6f85362c3af2ef07085c0e7ba285da12e7ca1ef1247c8e20d5c798c6",
    "words": 1137
   },
   "reference/tcl-keywords.md": {

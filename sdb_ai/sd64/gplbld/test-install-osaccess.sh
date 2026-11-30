@@ -80,8 +80,9 @@ check() {   # check INSTALLER STAGE SAMPLE - every row, against these three file
   row "a first install does not say that" "$(printf '%s\n' "$out" | grep -q 'kept as they are' && echo 1 || echo 0)" "$out"
 
   # the real os_yn, as text: the default is NO
-  row "the real os_yn reads the terminal, and only an answer starting y is yes (a bare Enter is no)" \
-    "$(grep -qF 'read -r -p "$1 [y/N] " a < /dev/tty' "$blk" && grep -qF 'y|Y|yes|YES) return 0 ;; *) return 1 ;;' "$blk" && echo 0 || echo 1)"
+  # 30 Nov 26 (owner, relayed by SD Core for Windows: "ask again on an invalid entry"): y/yes is yes; n/no/Enter is no; anything else is asked again
+  row "the real os_yn reads the terminal: y or yes is yes, n, no or a bare Enter is no, anything else is asked again" \
+    "$(grep -qF 'read -r -p "$1 [y/N] " a < /dev/tty || return 1' "$blk" && grep -qF '[yY]|[yY][eE][sS]) return 0 ;; ""|[nN]|[nN][oO]) return 1 ;; *) say "Please answer y or n." ;;' "$blk" && echo 0 || echo 1)"
 
   # where the answer travels
   row "--os-access is an option, validated none|sh|os|both" \
@@ -89,7 +90,7 @@ check() {   # check INSTALLER STAGE SAMPLE - every row, against these three file
   row "the control file's os-access key is read, validated and used only when no option gave an answer" \
     "$(grep -q 'os-access) *cf_osacc=' "$inst" && grep -q 'case "\$cf_osacc" in ""|none|sh|os|both) ;;' "$inst" && grep -q '\[ -n "\$os_access" \] || os_access="\$cf_osacc"' "$inst" && echo 0 || echo 1)"
   row "the question is asked on an upgrade BEFORE 'Continue?' and on a first install BEFORE the passwords" \
-    "$(awk '/^if \[ "\$upgrade" -eq 1 \]; then$/ {u=1} u && /^  ask_os_access$/ {a=NR} u && /read -r -p "Continue\? \[Y\/n\] "/ && !c {c=NR} /^ask_os_access$/ {i=NR} /^get_password\(\) \{/ {g=NR} END {exit !(a && c && a<c && i && g && i<g)}' "$inst" && echo 0 || echo 1)"
+    "$(awk '/^if \[ "\$upgrade" -eq 1 \]; then$/ {u=1} u && /^  ask_os_access$/ {a=NR} u && /read -r -p "Continue\? \[y\/N\] "/ && !c {c=NR} /^ask_os_access$/ {i=NR} /^get_password\(\) \{/ {g=NR} END {exit !(a && c && a<c && i && g && i<g)}' "$inst" && echo 0 || echo 1)"
   row "both solo-stage.sh calls pass the answer (a fresh stage, and --upgrade), none when there is none" \
     "$(grep -q 'solo-stage.sh" --upgrade --os-access "\${os_access:-none}" --viewer "\${viewer:-none}" "\$HOME_DIR"' "$inst" && grep -q 'st_args+=(--os-access "\${os_access:-none}" --viewer "\${viewer:-none}")' "$inst" && echo 0 || echo 1)"
   row "the summary and the log carry the state: the installer fails if solo-stage printed no 'OS access:' line" \

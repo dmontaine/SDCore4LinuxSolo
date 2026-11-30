@@ -143,11 +143,15 @@ refuse() { printf '%bREFUSED: %s%b\n' "$RED" "$*" "$NC" >&2; exit 2; }
 # package installed ("match the windows solo behavior"), which ran against the owner's later rule that the delivered setting is
 # the tight one.  SKIP_PACKAGES no longer changes the answer and is kept as an argument for the callers.  The function between the
 # markers is run by gplbld/test-sshport-units.py: keep the lines, and keep it free of anything but its arguments.
+# 30 Nov 26 (S.316; owner, 30 Nov 2026, approving "add 'no ssh' to Linux Solo's menu in that case, as the Enter default (the tightest)
+# ... Solo's listener is separate from the computer's own ssh server, so turning it off removes nothing": "your recommendations are
+# fine"): with an sshd installed the default is OFF too - Solo's own listener on 4251 is not the computer's ssh server, so "off"
+# removes nothing.  HAVE_SSHD no longer changes the answer either; both arguments are kept for the callers.
 # BEGIN ssh_default
 ssh_default_choice() {   # ssh_default_choice GIVEN HAVE_SSHD(0|1) SKIP_PACKAGES(0|1) -> off|local|open
-  local given="$1" have="$2"
+  local given="$1"
   if [ -n "$given" ]; then echo "$given"; return 0; fi
-  if [ "$have" = "1" ]; then echo local; else echo off; fi
+  echo off
 }
 # END ssh_default
 fail()   { printf '%bFAILED at: %s%b\n' "$RED" "$*" "$NC" >&2
@@ -490,10 +494,17 @@ os_access_word() {   # os_access_word SH_YES OS_YES (1 or 0 each) -> none|sh|os|
   else echo none
   fi
 }
-os_yn() {   # os_yn "question": 0 only for an answer that starts with y; anything else, and an empty answer, is no
+# 30 Nov 26 dm  AN INVALID ANSWER IS ASKED AGAIN, in os_yn, ask_yn, the upgrade's Continue? and where sessions start (owner, 30 Nov 2026,
+#               relayed by SD Core for Windows, a parity decision for both ports: "the installer menus should be checked for an invalid response
+#               to any of the install questions and ask again on an invalid entry", "invalid entry check during the install should be true for
+#               both Solo and Core").  y/yes, n/no or Enter (the default) are taken, in any case; anything else is asked again; an input that
+#               ends is Enter.  test-install-access.sh row V.
+os_yn() {   # os_yn "question": 0 for y or yes; 1 for n, no or Enter; anything else is asked again
   local a
-  read -r -p "$1 [y/N] " a < /dev/tty
-  case "$a" in y|Y|yes|YES) return 0 ;; *) return 1 ;; esac
+  while :; do
+    read -r -p "$1 [y/N] " a < /dev/tty || return 1
+    case "$a" in [yY]|[yY][eE][sS]) return 0 ;; ""|[nN]|[nN][oO]) return 1 ;; *) say "Please answer y or n." ;; esac
+  done
 }
 ask_os_access() {   # settles os_access when --os-access and the control file gave none: asks on a terminal, else none
   local sh_yes=0 os_yes=0
@@ -578,9 +589,14 @@ if [ "$upgrade" -eq 1 ]; then
   say "  running as  : $(id -un)"
   ask_os_access
   ask_viewer
+  # 30 Nov 26 dm  S.316: the upgrade's confirmation defaults to NO too, as the install's (owner, 30 Nov 2026, approving "confirm after a
+  #               summary of your answers, default no": "your recommendations are fine").  Enter cancels; --yes still skips it.
   if [ "$assume_yes" -eq 0 ] && [ "$interactive" -eq 1 ]; then
-    read -r -p "Continue? [Y/n] " a < /dev/tty; a="${a:-y}"
-    case "$a" in y|Y|yes|YES) ;; *) refuse "cancelled by you; nothing was changed" ;; esac
+    while :; do   # 30 Nov 26: an invalid answer is asked again (see os_yn)
+      read -r -p "Continue? [y/N] " a < /dev/tty || { a=""; break; }
+      case "$a" in [yY]|[yY][eE][sS]|""|[nN]|[nN][oO]) break ;; *) say "Please answer y or n." ;; esac
+    done
+    case "$a" in [yY]|[yY][eE][sS]) ;; *) refuse "cancelled by you; nothing was changed" ;; esac
   fi
 fi
 if [ "$upgrade" -eq 0 ]; then
@@ -670,8 +686,11 @@ linger_decide() {
 ask_yn() {   # ask_yn "question" default(y|n)  -> 0 yes, 1 no ; non-interactive: the default
   local q="$1" d="$2" a
   if [ "$interactive" -ne 1 ]; then [ "$d" = y ]; return; fi
-  read -r -p "$q [$([ "$d" = y ] && echo Y/n || echo y/N)] " a < /dev/tty
-  a="${a:-$d}"; case "$a" in y|Y|yes|YES) return 0 ;; *) return 1 ;; esac
+  while :; do
+    read -r -p "$q [$([ "$d" = y ] && echo Y/n || echo y/N)] " a < /dev/tty || a=""
+    a="${a:-$d}"
+    case "$a" in [yY]|[yY][eE][sS]) return 0 ;; [nN]|[nN][oO]) return 1 ;; *) say "Please answer y or n." ;; esac
+  done
 }
 
 # LSOLO 39 (owner, 6 Oct 2026: "the installer script should offer to reload the saved data and config";
@@ -739,8 +758,14 @@ fi
 if [ -z "$start_choice" ]; then
   start_choice=menu
   if [ "$interactive" -eq 1 ] && [ "$assume_yes" -eq 0 ]; then
-    read -r -p "Start new sessions at the home screen or at the command prompt? (H/p) " yn_start < /dev/tty || yn_start=""
-    case "$yn_start" in [pP]|[pP][rR][oO][mM][pP][tT] ) start_choice=terminal ;; esac
+    while :; do   # 30 Nov 26: an invalid answer is asked again (see os_yn)
+      read -r -p "Start new sessions at the home screen or at the command prompt? (H/p) " yn_start < /dev/tty || { yn_start=""; break; }
+      case "$yn_start" in
+        [pP]|[pP][rR][oO][mM][pP][tT] ) start_choice=terminal; break ;;
+        ""|[hH]|[hH][oO][mM][eE] ) break ;;
+        * ) say "Please answer h or p." ;;
+      esac
+    done
   fi
 fi
 # START-ASK-END
@@ -849,6 +874,9 @@ fi
 #               local / remote.  Enter is the tightest offered (ssh_default_choice; the API off); anything else is asked again; an ended input is Enter.
 #               The one Linux-Solo case Core has no flag for: with --skip-packages and no sshd, local or open would be refused below, so ssh is off,
 #               not asked, with a warning naming the two commands that turn it on later.
+# 30 Nov 26 dm  S.316: WITH AN SSH SERVER INSTALLED, THREE CHOICES TOO, AND ENTER IS "no ssh access" (owner, 30 Nov 2026, approving "add 'no ssh'
+#               to Linux Solo's menu in that case, as the Enter default (the tightest)": "your recommendations are fine").  Solo's own listener
+#               (4251) is not the computer's ssh server: "no ssh access" removes nothing and leaves the server as it is.
 # ACCESS-ASK-BEGIN
 have_sshd=0; if command -v sshd >/dev/null 2>&1 || [ -x /usr/sbin/sshd ]; then have_sshd=1; fi
 ssh_default="$(ssh_default_choice "" "$have_sshd" "$skip_pkgs")"
@@ -858,14 +886,16 @@ if [ -z "$ssh" ]; then
     say
     say "The ssh server is already installed; it is kept."
     say "ssh access to this computer (TCP port $ssh_port):"
-    say "  1) local ssh access only"
-    say "  2) local and remote ssh access"
+    say "  1) no ssh access"
+    say "  2) local ssh access only"
+    say "  3) local and remote ssh access"
     while :; do
-      read -r -p "Choose 1 or 2 (Enter for 1): " ans_ssh < /dev/tty || ans_ssh=""
+      read -r -p "Choose 1, 2 or 3 (Enter for 1): " ans_ssh < /dev/tty || ans_ssh=""
       case "$ans_ssh" in
-        ""|1) ssh="local"; break ;;
-        2) ssh="open"; break ;;
-        *) say "Please answer 1 or 2." ;;
+        ""|1) ssh="off"; break ;;
+        2) ssh="local"; break ;;
+        3) ssh="open"; break ;;
+        *) say "Please answer 1, 2 or 3." ;;
       esac
     done
   elif [ "$interactive" -eq 1 ] && [ "$skip_pkgs" -ne 1 ]; then
@@ -936,8 +966,10 @@ say "  ssh into sd   : $ssh$([ "$ssh" != off ] && echo " (port $ssh_port, Linux 
 say "  sessions start: $([ "$start_choice" = terminal ] && echo 'at the command prompt' || echo 'at the home screen')"
 say "  service       : $([ "$no_service" -eq 1 ] && echo "not installed" || echo "systemd user service$([ "$enable_linger" -eq 1 ] && echo ", linger on: SD keeps running when nobody is signed in" || echo ", linger off: SD stops when you sign out")")"
 say "  packages      : $([ "$skip_pkgs" -eq 1 ] && echo "not installed (checked)" || echo "installed with sudo")"
+# 30 Nov 26 dm  S.316: THE DEFAULT IS NO, as SD Core's (owner, 30 Nov 2026, approving "have both Linux installers confirm after a summary of
+#               your answers, default no": "your recommendations are fine").  Enter now cancels; y or yes installs.  --yes still skips it.
 if [ "$assume_yes" -eq 0 ] && [ "$interactive" -eq 1 ]; then
-  ask_yn "Continue?" y || refuse "cancelled by you; nothing was changed"
+  ask_yn "Continue?" n || refuse "cancelled by you; nothing was changed"
 fi
 fi   # end of "a first install asks its questions"
 

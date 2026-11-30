@@ -14,12 +14,13 @@
 # under the installer's own set line.  Exit 0 every row passed, 1 a row failed, 2 it could not run.
 #
 #   S1  no sshd: the ssh menu has three options and says nothing about a kept server; Enter and 1 are off, 2 local, 3 open
-#   S2  sshd installed: it says the server is kept, offers two options and never "no ssh server"; Enter and 1 are local, 2 open
+#   S2  sshd installed: it says the server is kept and offers three options, never "no ssh server"; Enter and 1 are off ("no ssh
+#       access": Solo's own listener, the server untouched - S.316, owner 30 Nov), 2 local, 3 open
 #   S3  no sshd and --skip-packages: off, not asked, a warning naming the two commands
-#   S4  --ssh given, or not interactive: no ssh question; the given value, or the tightest (off with no sshd, local with one)
+#   S4  --ssh given, or not interactive: no ssh question; the given value, or the tightest (off, with or without sshd)
 #   A1  the API menu: three options; Enter and 1 are off, 2 local, 3 open
 #   A2  not interactive -> off; an --api given on the command line is kept and nothing is asked
-#   M   any other answer is asked again (3 where only two are offered, a word, 0) and the next answer counts; input that ends takes the tightest
+#   M   any other answer is asked again (4, a word, 0, maybe) and the next answer counts; input that ends takes the tightest
 #   Q   ssh is asked before the API, as Core asks them; no (y/N) access question and no off/local/open prompt is left in the installer
 #   K   (owner, 29 Nov 2026: "remove it from solo to match core") no question anywhere in the installer asks for an ssh key
 #       (no "read -p" naming a key) and no code line uses ssh_key: a key is added after the install with tools/solo-ssh.sh
@@ -47,19 +48,24 @@ if [ "${1:-}" = "--selftest" ]; then
   echo "  [ok] the real installer passes"
   mutant ssh-enter-local       "$A s/\"\"|1) ssh=\"off\"; break ;;/\"\"|1) ssh=\"local\"; break ;;/"
   mutant ssh-3-local           "$A s/3) ssh=\"open\"; break ;;/3) ssh=\"local\"; break ;;/"
-  mutant ssh-kept-2-local      "$A s/2) ssh=\"open\"; break ;;/2) ssh=\"local\"; break ;;/"
-  mutant ssh-kept-enter-open   "$A s/\"\"|1) ssh=\"local\"; break ;;/\"\"|1) ssh=\"open\"; break ;;/"
+  mutant ssh-2-open            "$A s/2) ssh=\"local\"; break ;;/2) ssh=\"open\"; break ;;/"
+  mutant kept-menu-no-off      "$A s/  1) no ssh access\"/  1) local ssh access only\"/"
   mutant no-sshd-menu-on-skip  "$A s/\[ \"\$skip_pkgs\" -ne 1 \]/true/"
-  mutant kept-menu-offers-none "$A s/  1) local ssh access only\"/  1) no ssh server\"/"
+  mutant kept-menu-offers-none "$A s/  1) no ssh access\"/  1) no ssh server\"/"
+  mutant default-sshd-local    "/^# BEGIN ssh_default/,/^# END ssh_default/ s/^  echo off$/  [ \"\$2\" = 1 ] \&\& echo local || echo off/"
   mutant api-enter-local       "$A s/\"\"|1) api=\"off\"; break ;;/\"\"|1) api=\"local\"; break ;;/"
   mutant api-3-local           "$A s/3) api=\"open\"; break ;;/3) api=\"local\"; break ;;/"
   mutant bad-answer-taken      "$A s/\*) say \"Please answer 1, 2 or 3.\" ;;/*) api=\"open\"; ssh=\"open\"; break ;;/"
   mutant noninteractive-open   "$A s/^    api=\"off\"$/    api=\"open\"/"
-  mutant default-no-sshd-local "/^# BEGIN ssh_default/,/^# END ssh_default/ s/else echo off; fi/else echo local; fi/"
+  mutant default-local         "/^# BEGIN ssh_default/,/^# END ssh_default/ s/^  echo off$/  echo local/"
   mutant skip-warning-gone     "$A s/then warn \"\$ssh_off_warn\"; fi/then :; fi/"
   mutant old-yn-back           "/^# ACCESS-ASK-END/i read -r -p \"Allow API access from other computers? opens TCP port 4249 (y/N) \" x < /dev/tty || true"
   mutant old-prompt-back       "/^# ACCESS-ASK-END/i read -r -p \"API listener [off/local/open] (default off): \" x < /dev/tty || true"
-  mutant key-question-back     "/^# ACCESS-ASK-END/a read -r -p \"Path to a public key to add for ssh into sd (blank to skip): \" ssh_key < /dev/tty || true"
+  mutant continue-default-yes  's/ask_yn "Continue?" n || refuse/ask_yn "Continue?" y || refuse/'
+  mutant ask-yn-invalid-is-no  '/^ask_yn() {/,/^}/ s/\*) say "Please answer y or n." ;;/*) return 1 ;;/'
+  mutant os-yn-invalid-is-no   '/^os_yn() {/,/^}/ s/\*) say "Please answer y or n." ;;/*) return 1 ;;/'
+  mutant upgrade-default-yes   's/    case "\$a" in \[yY\]|\[yY\]\[eE\]\[sS\]) ;; \*) refuse "cancelled by you; nothing was changed" ;; esac/    case "$a" in [yY]|[yY][eE][sS]|"") ;; *) refuse "cancelled by you; nothing was changed" ;; esac/'
+  mutant key-question-back    "/^# ACCESS-ASK-END/a read -r -p \"Path to a public key to add for ssh into sd (blank to skip): \" ssh_key < /dev/tty || true"
   echo "selftest: $caught of $total mutants caught, $missed missed"
   [ "$missed" -eq 0 ]
   exit $?
@@ -102,21 +108,22 @@ has "$out" "SAY:   1) no ssh server" && has "$out" "SAY:   3) local and remote s
 has "$out" "PROMPT: Choose 1, 2 or 3 (Enter for 1): " || bad="$bad prompt"
 row "S1 no sshd: three options, Enter and 1 off, 2 local, 3 open" "$([ -z "$bad" ] && echo 0 || echo 1)" "wrong for:$bad"
 
-# S2 sshd installed: two options, never "no ssh server".
+# S2 sshd installed: three options, the first "no ssh access", never "no ssh server" (S.316, owner 30 Nov).
 bad=""
-for a in "" 1; do out=$(run "$a"$'\n1\n' 1 1 0 "" ""); [[ "$out" == *"SSH=local"* ]] || bad="$bad '$a'"; done
-out=$(run $'2\n1\n' 1 1 0 "" ""); [[ "$out" == *"SSH=open"* ]] || bad="$bad 2"
-has "$out" "SAY: The ssh server is already installed; it is kept." && has "$out" "SAY:   1) local ssh access only" && ! has "$out" "no ssh server" || bad="$bad menu-lines"
-has "$out" "PROMPT: Choose 1 or 2 (Enter for 1): " || bad="$bad prompt"
-row "S2 sshd installed: kept, two options, Enter and 1 local, 2 open, no 'no ssh server'" "$([ -z "$bad" ] && echo 0 || echo 1)" "wrong for:$bad"
+for a in "" 1; do out=$(run "$a"$'\n1\n' 1 1 0 "" ""); [[ "$out" == *"SSH=off"* ]] || bad="$bad '$a'"; done
+out=$(run $'2\n1\n' 1 1 0 "" ""); [[ "$out" == *"SSH=local"* ]] || bad="$bad 2"
+out=$(run $'3\n1\n' 1 1 0 "" ""); [[ "$out" == *"SSH=open"* ]] || bad="$bad 3"
+has "$out" "SAY: The ssh server is already installed; it is kept." && has "$out" "SAY:   1) no ssh access" && has "$out" "SAY:   2) local ssh access only" && ! has "$out" "no ssh server" || bad="$bad menu-lines"
+has "$out" "PROMPT: Choose 1, 2 or 3 (Enter for 1): " || bad="$bad prompt"
+row "S2 sshd installed: kept, three options, Enter and 1 no ssh access, 2 local, 3 open, no 'no ssh server'" "$([ -z "$bad" ] && echo 0 || echo 1)" "wrong for:$bad"
 
 out=$(run $'3\n1\n' 1 0 1 "" "")
 row "S3 no sshd and --skip-packages: off, not asked, a warning with the commands" \
     "$([[ "$out" == *"SSH=off"* && "$out" == *"WARN: no ssh server program"* && "$out" == *"solo-ssh.sh setup"* ]] && [ "$(nprompts "$out")" = 1 ] && echo 0 || echo 1)" "$out"
 
 o1=$(run $'1\n' 1 1 0 "" local); o2=$(run $'1\n' 1 0 0 "" off); o3=$(run "" 0 1 0 "" "" ""); o4=$(run "" 0 0 0 "" "" "")
-row "S4 a given --ssh, or no terminal: ssh not asked (local, off; local with sshd, off without)" \
-    "$([[ "$o1" == *"SSH=local"* && "$o2" == *"SSH=off"* && "$o3" == *"SSH=local"* && "$o4" == *"SSH=off"* ]] && [ "$(nprompts "$o1")" = 1 ] && [ "$(nprompts "$o2")" = 1 ] && [ "$(nprompts "$o3")" = 0 ] && [ "$(nprompts "$o4")" = 0 ] && ! has "$o4" "WARN:" && echo 0 || echo 1)" "$o1 | $o2 | $o3 | $o4"
+row "S4 a given --ssh, or no terminal: ssh not asked (local, off; off with sshd and without)" \
+    "$([[ "$o1" == *"SSH=local"* && "$o2" == *"SSH=off"* && "$o3" == *"SSH=off"* && "$o4" == *"SSH=off"* ]] && [ "$(nprompts "$o1")" = 1 ] && [ "$(nprompts "$o2")" = 1 ] && [ "$(nprompts "$o3")" = 0 ] && [ "$(nprompts "$o4")" = 0 ] && ! has "$o4" "WARN:" && echo 0 || echo 1)" "$o1 | $o2 | $o3 | $o4"
 
 bad=""
 for a in "" 1; do out=$(run $'1\n'"$a"$'\n' 1 1 0 "" ""); [[ "$out" == *"API=off "* ]] || bad="$bad '$a'"; done
@@ -129,12 +136,12 @@ row "A2 not interactive -> off; a given --api is kept and not asked" \
     "$([[ "$out1" == *"API=off "* && "$out2" == *"API=local "* ]] && [ "$(nprompts "$out2")" = 1 ] && echo 0 || echo 1)" "$out1 | $out2"
 
 bad=""
-out=$(run $'3\nyes\n1\n0\nmaybe\n3\n' 1 1 0 "" "")
+out=$(run $'4\nyes\n2\n0\nmaybe\n3\n' 1 1 0 "" "")
 [[ "$out" == *"API=open SSH=local"* ]] || bad="$bad result"
-[ "$(printf '%s\n' "$out" | grep -c 'Please answer 1 or 2.')" = 2 ] && [ "$(printf '%s\n' "$out" | grep -c 'Please answer 1, 2 or 3.')" = 2 ] || bad="$bad re-ask"
+[ "$(printf '%s\n' "$out" | grep -c 'Please answer 1, 2 or 3.')" = 4 ] || bad="$bad re-ask"
 [ "$(nprompts "$out")" = 6 ] || bad="$bad prompts=$(nprompts "$out")"
 out=$(run "" 1 0 0 "" ""); [[ "$out" == *"API=off SSH=off"* ]] || bad="$bad ended-no-sshd"
-out=$(run "" 1 1 0 "" ""); [[ "$out" == *"API=off SSH=local"* ]] || bad="$bad ended-sshd"
+out=$(run "" 1 1 0 "" ""); [[ "$out" == *"API=off SSH=off"* ]] || bad="$bad ended-sshd"
 row "M any other answer is asked again; input that ends takes the tightest" "$([ -z "$bad" ] && echo 0 || echo 1)" "wrong for:$bad"
 
 out=$(run $'1\n1\n' 1 0 0 "" "")
@@ -146,6 +153,35 @@ row "Q ssh asked before the API; no (y/N) access question, no off/local/open pro
 kq=$(grep -v '^ *#' "$INST" | grep 'read -r -p' | grep -c -i 'key' || true)
 kv=$(grep -v '^ *#' "$INST" | grep -c 'ssh_key' || true)
 row "K no question asks for an ssh key and no code line uses ssh_key (a key is added after the install)" "$([ "$kq" = 0 ] && [ "$kv" = 0 ] && echo 0 || echo 1)" "key questions=$kq ssh_key lines=$kv"
+# Y (30 Nov 26, S.316; owner approving "have both Linux installers confirm after a summary of your answers, default no"): the one "Continue?"
+# after the summary has the default n, as SD Core's (y/N); ask_yn's second argument is that default.
+cq=$(grep -v '^ *#' "$INST" | grep -c -E 'ask_yn "Continue\?"' || true)
+cn=$(grep -v '^ *#' "$INST" | grep -c -E 'ask_yn "Continue\?" n( |\|)' || true)
+uy=$(grep -v '^ *#' "$INST" | grep -c -E 'Continue\? \[Y/n\]|a="\$\{a:-y\}"' || true)
+un=$(grep -v '^ *#' "$INST" | grep -c -E 'read -r -p "Continue\? \[y/N\] "' || true)
+ud=$(grep -v '^ *#' "$INST" | grep -c -F 'case "$a" in [yY]|[yY][eE][sS]) ;; *) refuse "cancelled by you; nothing was changed" ;; esac' || true)
+[ "$ud" = 1 ] || un=0       # the upgrade goes on for y or yes ONLY (Enter, n or no is refused)
+# V (30 Nov 26; owner, relayed by SD Core for Windows: "the installer menus should be checked for an invalid response to any of the install
+# questions and ask again on an invalid entry"): ask_yn and os_yn, cut from the installer and fed through ONE descriptor (so a question asked
+# again reads the next line): an invalid answer is asked again and the next valid one counts; Enter is the default; an ended input is too.
+FNS=$(awk '/^(ask_yn|os_yn)\(\) *\{/{f=1} f{print} f&&/^}/{f=0}' "$INST"); FNS="${FNS//< \/dev\/tty/<\&3}"
+yn() {   # yn FUNCTION DEFAULT INPUT -> RC=0|1 and what it said
+  printf '%s' "$3" > "$T_ANS"
+  FNS="$FNS" F="$1" D="$2" A="$T_ANS" bash -c 'eval "$FNS"; say() { printf "%s\n" "$*"; }; interactive=1; exec 3< "$A"
+      if [ "$F" = ask_yn ]; then ask_yn "Q?" "$D"; else os_yn "Q?"; fi; echo "RC=$?"' 2>&1
+}
+T_ANS=$(mktemp); bad=""
+o=$(yn ask_yn n $'x\nmaybe\ny\n');  [[ "$o" == *RC=0* ]] && [ "$(printf '%s\n' "$o" | grep -c 'Please answer y or n\.')" = 2 ] || bad="$bad ask_yn-reask"
+o=$(yn ask_yn y $'\n');             [[ "$o" == *RC=0* ]] || bad="$bad ask_yn-enter-y"
+o=$(yn ask_yn n $'\n');             [[ "$o" == *RC=1* ]] || bad="$bad ask_yn-enter-n"
+o=$(yn ask_yn n "");                [[ "$o" == *RC=1* ]] || bad="$bad ask_yn-ended"
+o=$(yn os_yn n $'x\nNO\n');         [[ "$o" == *RC=1* && "$o" == *"Please answer y or n."* ]] || bad="$bad os_yn-reask-no"
+o=$(yn os_yn n $'zz\nYes\n');       [[ "$o" == *RC=0* ]] || bad="$bad os_yn-reask-yes"
+o=$(yn os_yn n "");                 [[ "$o" == *RC=1* ]] || bad="$bad os_yn-ended"
+rm -f "$T_ANS"
+row "V ask_yn and os_yn ask again on an invalid answer, take y/yes/n/no in any case, Enter is the default, an ended input is no harm" \
+    "$([ -n "$FNS" ] && [ -z "$bad" ] && echo 0 || echo 1)" "wrong for:${bad:- (functions not found)}"
+row "Y the install's 'Continue?' (ask_yn) and the upgrade's both default to no" "$([ "$cq" = 1 ] && [ "$cn" = 1 ] && [ "$uy" = 0 ] && [ "$un" = 1 ] && echo 0 || echo 1)" "install lines=$cq default n=$cn; upgrade [Y/n]=$uy [y/N]=$un"
 
 echo "test-install-access: $pass passed, $fail failed"
 [ "$pass" -eq 0 ] && { echo "test-install-access: NOTHING RAN"; exit 2; }

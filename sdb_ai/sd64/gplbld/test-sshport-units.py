@@ -369,7 +369,8 @@ def suite(tools, work):
             got == want, ["  %s -> %s" % (n, got[n]) for n in want] + ["  expected: %s" % want])
     # 30 Nov 2026 (S.315, SD Core's menus): the DEFAULT is the tightest choice Core offers - off when no sshd is installed
     # (the package is not installed), local when one is; --skip-packages no longer changes it; --ssh wins.  This replaces the
-    # 2 Oct 2026 default of local with the package installed.
+    # 2 Oct 2026 default of local with the package installed.  30 Nov 2026 (S.316, owner approving "add 'no ssh' to Linux Solo's menu in
+    # that case, as the Enter default"): with an sshd installed the default is off too - Solo's listener is not the computer's server.
     md = re.search(r"^# BEGIN ssh_default\n(.*?)^# END ssh_default\n", src, re.M | re.S)
     if not md:
         row("INSTALL", "the marker lines for ssh_default_choice are in the installer", False, ["  no BEGIN/END ssh_default markers in " + installer])
@@ -377,7 +378,7 @@ def suite(tools, work):
         dfunc = md.group(1)
 
         # 29 Nov 2026 (owner: "remove it from solo to match core"): the install takes no key, so a key is no longer an input here;
-        # with an sshd here ssh is local by default with no key at all.
+        # ssh is off by default, with or without an sshd, and with no key at all.
         def dflt(given, have, skip):
             rcd, outd, errd = sh(["bash", "-c", dfunc + '\nssh_default_choice "%s" "%s" "%s"\n' % (given, have, skip)])
             return outd.strip() if rcd == 0 else "rc=%d %s" % (rcd, errd.strip()[:60])
@@ -391,10 +392,10 @@ def suite(tools, work):
             "--ssh off, sshd here": dflt("off", 1, 0),
             "--ssh local, sshd here": dflt("local", 1, 0),
         }
-        dwant = {"nothing asked, sshd here": "local", "nothing asked, NO sshd (no package installed)": "off",
-                 "nothing asked, NO sshd, --skip-packages": "off", "nothing asked, sshd here, --skip-packages": "local",
+        dwant = {"nothing asked, sshd here": "off", "nothing asked, NO sshd (no package installed)": "off",
+                 "nothing asked, NO sshd, --skip-packages": "off", "nothing asked, sshd here, --skip-packages": "off",
                  "--ssh open, NO sshd": "open", "--ssh off, NO sshd": "off", "--ssh off, sshd here": "off", "--ssh local, sshd here": "local"}
-        row("INSTALL", "ssh_default_choice (no key argument): nothing asked is the tightest - off with no sshd, local with one; --skip-packages changes nothing; --ssh wins",
+        row("INSTALL", "ssh_default_choice (no key argument): nothing asked is the tightest - off, with or without an sshd; --skip-packages changes nothing; --ssh wins",
             dgot == dwant, ["  %s -> %s" % (n, dgot[n]) for n in dwant] + ["  expected: %s" % dwant])
     refs = []
     # --upgrade is checked against a tree that exists, so the refusal under test is the one that comes back.

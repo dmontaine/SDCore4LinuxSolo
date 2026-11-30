@@ -100,7 +100,7 @@ check() {   # check INSTALLER STAGE - every row, against these two files
   row "the control file's viewer key is read, validated and used only when no option gave an answer" \
     "$(grep -q 'viewer) *cf_viewer=' "$inst" && grep -qF 'case "$cf_viewer" in ""|none) ;; *[!a-z0-9._+-]*|.*) refuse' "$inst" && grep -qF '[ -n "$viewer" ] || viewer="$cf_viewer"' "$inst" && echo 0 || echo 1)"
   row "the question is asked on an upgrade BEFORE 'Continue?' (after the OS-access question) and on a first install after it" \
-    "$(awk '/^if \[ "\$upgrade" -eq 1 \]; then$/ {u=1} u && /^  ask_os_access$/ {o=NR} u && /^  ask_viewer$/ {a=NR} u && /read -r -p "Continue\? \[Y\/n\] "/ && !c {c=NR} /^ask_os_access$/ {io=NR} /^ask_viewer$/ {i=NR} END {exit !(o && a && c && o<a && a<c && io && i && io<i)}' "$inst" && echo 0 || echo 1)"
+    "$(awk '/^if \[ "\$upgrade" -eq 1 \]; then$/ {u=1} u && /^  ask_os_access$/ {o=NR} u && /^  ask_viewer$/ {a=NR} u && /read -r -p "Continue\? \[y\/N\] "/ && !c {c=NR} /^ask_os_access$/ {io=NR} /^ask_viewer$/ {i=NR} END {exit !(o && a && c && o<a && a<c && io && i && io<i)}' "$inst" && echo 0 || echo 1)"
   row "both solo-stage.sh calls pass the answer (a fresh stage, and --upgrade), none when there is none" \
     "$(grep -qF 'solo-stage.sh" --upgrade --os-access "${os_access:-none}" --viewer "${viewer:-none}" "$HOME_DIR"' "$inst" && grep -qF 'st_args+=(--os-access "${os_access:-none}" --viewer "${viewer:-none}")' "$inst" && echo 0 || echo 1)"
   row "the summary and the log carry the state: the stage's 'PDF reader:' line is read on both paths and the summary prints it" \

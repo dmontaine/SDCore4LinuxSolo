@@ -83,7 +83,8 @@ for n in ASK KEEP SET; do
   [ -n "${!n}" ] || { echo "test-install-start: CANNOT RUN - no START-$n block in the installer (nothing to check)"; exit 2; }
   echo "block     : START-$n $(printf '%s\n' "${!n}" | wc -l) lines"
 done
-ASK="${ASK//< \/dev\/tty/< \"\$T/answer\"}"
+# 30 Nov 26: one descriptor, opened once, so a question asked again (an invalid answer, owner's rule) reads the NEXT line, not the first again
+ASK="${ASK//< \/dev\/tty/<\&3}"   # \& : bash 5.2's patsub_replacement makes a bare & the matched text
 
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 export ASK KEEP SET OPTS T
@@ -96,8 +97,10 @@ ok() { [ "$1" = yes ] && echo 0 || echo 1; }
 
 ask() {   # ask INTERACTIVE ASSUME_YES PRESET ANSWER-or-"-" -> START=<choice>, then RC=n
   if [ "$4" = - ]; then rm -f "$T/answer"; else printf '%s\n' "$4" > "$T/answer"; fi
-  I="$1" Y="$2" P="$3" bash -c '
+  I="$1" Y="$2" P="$3" A="$T/answer" bash -c '
       eval "$OPTS"
+      if [ -f "$A" ]; then exec 3< "$A"; else exec 3< /dev/null; fi
+      say() { printf "%s\n" "$*"; }
       interactive="$I"; assume_yes="$Y"; start_choice="$P"
       eval "$ASK"
       echo "START=$start_choice"' 2>&1
@@ -143,7 +146,9 @@ o=$(ask 1 1 "" p);         row "A2 --yes: menu, the answer file is not read"    
 o=$(ask 1 0 "" "");        row "A3 a terminal, Enter: menu"                                  "$(ok "$(printf '%s' "$o" | grep -qx 'START=menu' && echo yes)")" "$o"
 o=$(ask 1 0 "" p);         row "A4 p: terminal"                                              "$(ok "$(printf '%s' "$o" | grep -qx 'START=terminal' && echo yes)")" "$o"
 o=$(ask 1 0 "" prompt);    row "A5 prompt: terminal"                                         "$(ok "$(printf '%s' "$o" | grep -qx 'START=terminal' && echo yes)")" "$o"
-o=$(ask 1 0 "" x);         row "A6 x: menu (only p or prompt count)"                         "$(ok "$(printf '%s' "$o" | grep -qx 'START=menu' && echo yes)")" "$o"
+o=$(ask 1 0 "" x);         row "A6 x, then the input ends: menu (only p or prompt count)"   "$(ok "$(printf '%s' "$o" | grep -qx 'START=menu' && echo yes)")" "$o"
+o=$(ask 1 0 "" $'x\np');   row "A8 x is asked again ('Please answer h or p.') and the p after it counts: terminal (owner 30 Nov: ask again on an invalid entry)" \
+                                "$(ok "$(printf '%s' "$o" | grep -qx 'START=terminal' && printf '%s' "$o" | grep -q 'Please answer h or p\.' && echo yes)")" "$o"
 o=$(ask 1 0 terminal "");  row "A7 --start terminal given: kept, not asked"                  "$(ok "$(printf '%s' "$o" | grep -qx 'START=terminal' && echo yes)")" "$o"
 
 echo "--- K: an upgrade keeps where sessions start"

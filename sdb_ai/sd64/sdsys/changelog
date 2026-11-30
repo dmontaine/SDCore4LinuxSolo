@@ -1,6 +1,22 @@
 After LS2.0-0 - in progress
 ---------------------------
 
+30 Nov 26  "CONTINUE?" DEFAULTS TO NO, AND WITH AN SSH SERVER INSTALLED THE SSH MENU OFFERS "NO SSH ACCESS" FIRST.
+
+             What        - The install's and the upgrade's "Continue?" are now [y/N]: Enter cancels and changes
+                           nothing; y or yes goes on (--yes still skips the question).  On a computer that already
+                           has an ssh server, the ssh menu has three choices - 1) no ssh access, 2) local ssh access
+                           only, 3) local and remote ssh access - and Enter is 1: Solo's own ssh listener stays off.
+                           With no terminal and no --ssh, ssh is now off with or without an ssh server.  Every
+                           yes/no or h/p question now asks again on an answer it does not know, as the menus did.
+             Why         - the owner (30 Nov 2026): "invalid entry check during the install should be true for both
+                           Solo and Core"; and, on the behaviour check's findings: both Linux installers confirm
+                           after a summary with the default no, as SD Core for Linux now does; and Solo's own
+                           listener on port 4251 is separate from the computer's ssh server, so turning it off
+                           removes nothing and is the tightest default.
+             Does NOT    - Remove or change an ssh server that is installed: "no ssh access" only leaves Solo's own
+                           listener off.  --ssh local and --ssh open, and the control file's ssh=, are unchanged.
+
 30 Nov 26  THE F1 HELP OF THREE PAGES NO LONGER SAYS YOU ARE ASKED TO TYPE A WORD.
 
              What        - The help (F1 or [?]) of the AI page's gate box, the PDF readers page and the menus page's

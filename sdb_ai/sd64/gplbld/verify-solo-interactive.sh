@@ -114,7 +114,7 @@ answers() {   # answers CONTINUE-ANSWER [typed-global] [reload-answer]  (no seco
   printf '%s\n' expect:'Choose 1, 2 or 3 \(Enter for 1\): ' send:
   printf '%s\n' expect:'Keep SD running when you are signed out\? \[Y/n\]' send:n
   printf '%s\n' expect:'Ready to install:'
-  printf '%s\n' expect:'Continue\? \[Y/n\]' send:"$1"
+  printf '%s\n' expect:'Continue\? \[y/N\]' send:"$1"   # 30 Nov 26 (S.316): the default is no; this witness types its answer
 }
 
 # ---- 1. answered "n" at "Continue?": nothing is created, and it says so.

@@ -459,9 +459,10 @@ def checks(srcs, messages_dir):
     # few lines of it that belong to the switch as a whole)
     ins = c["installsdsolo.sh"]
     stg = c["solo-stage.sh"]
-    ck("I1 the installer asks about the shell and about OS access, each with the default NO (only an answer starting y is yes)",
+    # 30 Nov 26 (owner, relayed by SD Core for Windows: "ask again on an invalid entry"): y/yes is yes, n/no/Enter is no, anything else is asked again
+    ck("I1 the installer asks about the shell and about OS access, each with the default NO (y or yes is yes; Enter, n or no is no; anything else is asked again)",
        'os_yn "Turn on the shell' in ins and 'os_yn "Turn on OS access' in ins
-       and re.search(r"os_yn\(\) \{[^}]*y\|Y\|yes\|YES\) return 0 ;; \*\) return 1 ;; esac\s*\}", ins))
+       and re.search(r'os_yn\(\) \{[^}]*\[yY\]\|\[yY\]\[eE\]\[sS\]\) return 0 ;; ""\|\[nN\]\|\[nN\]\[oO\]\) return 1 ;; \*\) say "Please answer y or n\." ;; esac', ins))
     ck("I2 the question is asked on an upgrade and on a first install (the one run in which the owner's own Solo loses sh)",
        ins.count("ask_os_access") >= 3 and 'solo-stage.sh" --upgrade --os-access' in ins and 'st_args+=(--os-access "${os_access:-none}"' in ins)      # 24 Oct 26: --viewer follows it since carry 14; the pin ended at the bracket and had been red since
     ck("I3 an unattended run is none: no terminal or --yes and no answer",
