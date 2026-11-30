@@ -62,8 +62,7 @@
 #                                 package (openssh-server) is installed if it is missing: --ssh off declines it.
 #                                 With --skip-packages and no sshd the default is off.  The API's default is off.
 #                                 Three wrong passwords from one address within ten minutes lock that address for ten.
-#   --ssh-key FILE                a public key to add for ssh straight into sd (turns ssh on, local,
-#                                 unless --ssh says otherwise)
+#                                 No key is asked for or added: after the install, bash <home>/tools/solo-ssh.sh key-add <home> FILE
 #   --os-access none|sh|os|both   the answer to the question "turn on the shell and OS access?" (20 Oct 2026, the OS
 #                                 switch): sh = the SH verb and "!"; os = OS.EXECUTE, files outside the account,
 #                                 Python and the editors that run outside SD; both = both; none = neither.  BOTH ARE OFF
@@ -110,6 +109,10 @@
 # managed if and only if it has one.  The API and ssh are always the user's choice, with or
 # without a global password (this REVERSES ruling 22, which forced both open for a managed
 # computer); the choice can be made in the install file.
+# 29 Nov 2026 (owner: "remove it from solo to match core ... Solo is supposed to be a simpler system to use than core and this takes
+# us in the opposite direction"): THE INSTALL TAKES NO SSH KEY.  The key question, --ssh-key FILE and the control file's
+# ssh-public-key-file are gone, as SD Core's installer asks nothing about keys; --ssh-key and a non-empty ssh-public-key-file are
+# refused by name with the command that adds a key after the install (tools/solo-ssh.sh key-add, unchanged, as is ssh itself).
 
 set -euo pipefail
 
@@ -141,10 +144,9 @@ refuse() { printf '%bREFUSED: %s%b\n' "$RED" "$*" "$NC" >&2; exit 2; }
 # missing sshd turns the default off instead of failing the install.  The function between the markers is run by
 # gplbld/test-sshport-units.py: keep the lines, and keep it free of anything but its arguments.
 # BEGIN ssh_default
-ssh_default_choice() {   # ssh_default_choice GIVEN KEY HAVE_SSHD(0|1) SKIP_PACKAGES(0|1) -> off|local|open
-  local given="$1" key="$2" have="$3" skip="$4"
+ssh_default_choice() {   # ssh_default_choice GIVEN HAVE_SSHD(0|1) SKIP_PACKAGES(0|1) -> off|local|open
+  local given="$1" have="$2" skip="$3"
   if [ -n "$given" ]; then echo "$given"; return 0; fi
-  if [ -n "$key" ]; then echo local; return 0; fi
   if [ "$have" != "1" ] && [ "$skip" = "1" ]; then echo off; else echo local; fi
 }
 # END ssh_default
@@ -223,7 +225,9 @@ api="" ; api_port="4249"
 # with the routes it belonged to.  The witnesses' private port goes through the announced hook
 # SDSOLO_TEST_SSH_PORT, as the API's does.
 ssh=""; ssh_port="4251"
-ssh_key=""; enable_linger=1; skip_pkgs=0; no_service=0; assume_yes=0; upgrade=0
+enable_linger=1; skip_pkgs=0; no_service=0; assume_yes=0; upgrade=0
+# 29 Nov 26 (owner): the install takes no ssh key; the two places that once took one refuse it in these words.
+key_gone="the installer no longer adds an ssh key (as SD Core's, it asks nothing about keys). Install without it; afterwards add a key with: bash <install directory>/tools/solo-ssh.sh key-add <install directory> <public key file>"
 linger_cli=""  # 9 Nov 26 (owner: "Yes, on by default"): yes|no when --enable-linger / --no-linger was given; linger_decide settles enable_linger
 os_access=""   # 20 Oct 26, the OS switch: none|sh|os|both once answered (by --os-access, the control file, or the question)
 viewer=""      # 23 Oct 26, Solo carry 14: a PDF reader to allow for the pdf verb (a name), or none; "" until answered
@@ -243,7 +247,7 @@ while [ "$#" -gt 0 ]; do
     --start-clean)            [ "$reload_ans" != "yes" ] || refuse "--reload-data and --start-clean contradict each other"; reload_ans="no"; shift ;;
     --api)                    [ "$#" -ge 2 ] || refuse "--api needs off, local or open"; api="$2"; shift 2 ;;
     --ssh)                    [ "$#" -ge 2 ] || refuse "--ssh needs off, local or open"; ssh="$2"; shift 2 ;;
-    --ssh-key)                [ "$#" -ge 2 ] || refuse "--ssh-key needs a public key file"; ssh_key="$2"; shift 2 ;;
+    --ssh-key)                refuse "--ssh-key is gone: $key_gone" ;;
     --ssh-match)              refuse "--ssh-match is gone: Solo's ssh has its own port (4251) now and no longer uses the machine's sshd_config. Use --ssh local or --ssh open." ;;
     --enable-linger)          linger_cli=yes; shift ;;
     --no-linger)              linger_cli=no; shift ;;
@@ -251,7 +255,7 @@ while [ "$#" -gt 0 ]; do
     --no-service)             no_service=1; shift ;;
     --yes)                    assume_yes=1; shift ;;
     --upgrade)                upgrade=1; shift ;;
-    -h|--help)                sed -n '2,95p' "$0"; exit 0 ;;
+    -h|--help)                sed -n '2,94p' "$0"; exit 0 ;;
     *) refuse "unknown option: $1 (see --help)" ;;
   esac
 done
@@ -262,7 +266,6 @@ case "$ssh" in ""|off|local|open) ;; *) refuse "--ssh must be off, local or open
 case "$os_access" in ""|none|sh|os|both) ;; *) refuse "--os-access must be none, sh, os or both (got '$os_access')" ;; esac
 case "$start_choice" in ""|menu|terminal) ;; *) refuse "--start must be menu or terminal (got '$start_choice')" ;; esac
 case "$viewer" in ""|none) ;; *[!a-z0-9._+-]*|.*) refuse "--viewer must be none or the name of a reader: letters, digits and . _ + - (got '$viewer')" ;; esac
-if [ "$ssh" = "off" ] && [ -n "$ssh_key" ]; then refuse "--ssh-key needs ssh on; give --ssh local or --ssh open, or leave --ssh out"; fi
 if [ -n "${SDSOLO_TEST_SSH_PORT:-}" ]; then
   case "$SDSOLO_TEST_SSH_PORT" in *[!0-9]*) refuse "SDSOLO_TEST_SSH_PORT must be a number (got '$SDSOLO_TEST_SSH_PORT')" ;; esac
   { [ "$SDSOLO_TEST_SSH_PORT" -ge 1024 ] && [ "$SDSOLO_TEST_SSH_PORT" -le 65535 ]; } 2>/dev/null || refuse "SDSOLO_TEST_SSH_PORT must be 1024-65535"
@@ -323,8 +326,8 @@ fi
 if [ "$upgrade" -eq 1 ]; then
   [ -f "$HOME_DIR/.sdcoresolo" ] || refuse "there is no SD Core Solo for Linux in $HOME_DIR to upgrade (no .sdcoresolo marker)"
   [ -f "$HOME_DIR/.sdcore-install" ] || refuse "$HOME_DIR has no .sdcore-install record - it was not installed by installsdsolo.sh; upgrade it by hand or reinstall"
-  [ -z "$control_file$acc_file$adm_file$glb_file$api$ssh$ssh_key$reload_ans$linger_cli$start_choice" ] \
-    || refuse "--upgrade keeps the passwords (and so whether a global password is set), the account's data and sd.conf, and the API and ssh settings as installed; it takes no password, control-file, --reload-data, --start-clean, --api, --ssh, --ssh-key, --enable-linger, --no-linger or --start option"
+  [ -z "$control_file$acc_file$adm_file$glb_file$api$ssh$reload_ans$linger_cli$start_choice" ] \
+    || refuse "--upgrade keeps the passwords (and so whether a global password is set), the account's data and sd.conf, and the API and ssh settings as installed; it takes no password, control-file, --reload-data, --start-clean, --api, --ssh, --enable-linger, --no-linger or --start option"
 elif [ -e "$HOME_DIR" ] && [ -n "$(ls -A "$HOME_DIR" 2>/dev/null)" ]; then
   # LSOLO 39: the one non-empty directory this installer will use is what deletesdsolo.sh --keep-data leaves:
   # the stamp, the account, sd.conf and, if there was one, newvoc.mods, and NOTHING else (a folder you have put other things in is never touched).
@@ -554,7 +557,7 @@ ask_viewer() {   # settles viewer when --viewer and the control file gave none: 
 
 # An upgrade asks only that one question (above) and reads the install's own record; a first install does
 # everything from here to "scratch space".
-cf_admin=""; cf_global=""; cf_ssh_key=""; cf_api=""; cf_ssh=""; cf_linger=""; cf_deny=""; cf_reload=""; cf_osacc=""; cf_viewer=""; cf_start=""
+cf_admin=""; cf_global=""; cf_api=""; cf_ssh=""; cf_linger=""; cf_deny=""; cf_reload=""; cf_osacc=""; cf_viewer=""; cf_start=""
 ACC_PW=""; ADM_PW=""; GLB_PW=""
 ssh_wanted=0; first_login=0
 if [ "$upgrade" -eq 1 ]; then
@@ -594,7 +597,9 @@ if [ -n "$control_file" ]; then
       admin-password)  cf_admin="$val" ;;
       global-password) cf_global="$val" ;;
       deny-verbs)      cf_deny="$val" ;;
-      ssh-public-key-file) cf_ssh_key="$val" ;;
+      # 29 Nov 26 (owner): gone.  A key named is refused (it would otherwise be silently not added); an empty line, as older copies of the sample carry, is warned about.
+      ssh-public-key-file) if [ -n "${val//[[:space:]]/}" ]; then refuse "the control file's ssh-public-key-file is gone: $key_gone"; fi
+                       warn "the control file's ssh-public-key-file is gone (it is empty here); ignored" ;;
       api)             cf_api="${val//[[:space:]]/}" ;;
       ssh)             cf_ssh="${val//[[:space:]]/}" ;;
       reload-data)     cf_reload="$val" ;;
@@ -610,7 +615,6 @@ if [ -n "$control_file" ]; then
   case "$cf_deny" in
     *[!A-Za-z0-9.\$_,\ -]*) refuse "deny-verbs in the control file holds a character that cannot be in a verb name" ;;
   esac
-  [ -z "$cf_ssh_key" ] || [ -n "$ssh_key" ] || ssh_key="$cf_ssh_key"
   # LSOLO 38: the file can make the API and ssh choices (a flag on the command line wins).
   case "$cf_api" in ""|off|local|open) ;; *) refuse "api in the control file must be off, local or open (got '$cf_api')" ;; esac
   case "$cf_ssh" in ""|off|local|open) ;; *) refuse "ssh in the control file must be off, local or open (got '$cf_ssh')" ;; esac
@@ -624,7 +628,6 @@ if [ -n "$control_file" ]; then
   [ -n "$viewer" ] || viewer="$cf_viewer"
   case "${cf_start:-}" in ""|menu|terminal) ;; *) refuse "start in the control file must be menu or terminal (got '$cf_start')" ;; esac
   [ -n "$start_choice" ] || start_choice="${cf_start:-}"
-  if [ "$ssh" = "off" ] && [ -n "$ssh_key" ]; then refuse "an ssh public key needs ssh on: the install says ssh off and also gives a key (--ssh-key or the control file's ssh-public-key-file)"; fi
 fi
 
 # ---------------------------------------------------------------- questions
@@ -858,11 +861,9 @@ fi
 # here too the default installs the ssh server package if it is missing, and --ssh off (or an answer of off) is
 # the way to decline.  See ssh_default_choice for the one Linux difference, --skip-packages.
 have_sshd=0; if command -v sshd >/dev/null 2>&1 || [ -x /usr/sbin/sshd ]; then have_sshd=1; fi
-ssh_default="$(ssh_default_choice "" "$ssh_key" "$have_sshd" "$skip_pkgs")"
+ssh_default="$(ssh_default_choice "" "$have_sshd" "$skip_pkgs")"
 if [ -z "$ssh" ]; then
-  if [ -n "$ssh_key" ]; then
-    ssh="$ssh_default"
-  elif [ "$interactive" -eq 1 ]; then
+  if [ "$interactive" -eq 1 ]; then
     if [ "$ssh_default" = "off" ]; then
       ssh="off"
       warn "no ssh server program (sshd) here and --skip-packages: Solo's ssh is OFF.  Install the ssh server package, then: bash <tree>/tools/solo-ssh.sh setup <tree> && bash <tree>/tools/solo-service.sh ssh <tree> local"
@@ -886,12 +887,6 @@ ssh_wanted=0; [ "$ssh" = "off" ] || ssh_wanted=1
 if [ "$ssh_wanted" -eq 1 ] && [ "$skip_pkgs" -eq 1 ] && ! { command -v sshd >/dev/null 2>&1 || [ -x /usr/sbin/sshd ]; }; then
   refuse "ssh needs the ssh server program (sshd), which is not installed here, and --skip-packages does not install it: install the openssh-server package first, or leave ssh off (--ssh off)"
 fi
-if [ "$ssh_wanted" -eq 1 ] && [ -z "$ssh_key" ] && [ "$interactive" -eq 1 ]; then
-  read -r -p "Path to a public key to add for ssh into sd (blank to skip): " ssh_key < /dev/tty
-fi
-if [ -n "$ssh_key" ]; then
-  [ -r "$ssh_key" ] || refuse "cannot read the ssh public key $ssh_key"
-fi
 linger_decide
 
 # ---------------------------------------------------------------- confirmation
@@ -907,7 +902,7 @@ fi
 say "  global pw     : $([ "$managed" -eq 1 ] && echo "set - an SD Core server is expected to manage this computer" || echo "none - no SD Core server manages this computer")"
 say "  account pw    : $([ "$first_login" -eq 1 ] && echo "chosen at first login, at this computer's keyboard" || echo "set now")"
 say "  API           : $api$([ "$api" != off ] && echo " (port $api_port)")"
-say "  ssh into sd   : $ssh$([ "$ssh" != off ] && echo " (port $ssh_port, Linux password or key)")$([ -n "$ssh_key" ] && echo ", key $ssh_key")"
+say "  ssh into sd   : $ssh$([ "$ssh" != off ] && echo " (port $ssh_port, Linux password or key)")"
 say "  sessions start: $([ "$start_choice" = terminal ] && echo 'at the command prompt' || echo 'at the home screen')"
 say "  service       : $([ "$no_service" -eq 1 ] && echo "not installed" || echo "systemd user service$([ "$enable_linger" -eq 1 ] && echo ", linger on: SD keeps running when nobody is signed in" || echo ", linger off: SD stops when you sign out")")"
 say "  packages      : $([ "$skip_pkgs" -eq 1 ] && echo "not installed (checked)" || echo "installed with sudo")"
@@ -1549,9 +1544,6 @@ ssh_prepare() {   # the tree's own sshd directory, then the key if one was given
     fi
   fi
   printf '%s\n' "$out" | grep -E '^(WARNING|  /|  bash|host key|pam service|SOLO SSHD READY)' || true
-  if [ -n "$ssh_key" ]; then
-    bash "$HOME_DIR/tools/solo-ssh.sh" key-add "$HOME_DIR" "$ssh_key" | tail -2 || fail "solo-ssh.sh key-add"
-  fi
 }
 case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) warn "$HOME/.local/bin is not on your PATH; add it (or run $HOME_DIR/bin/sd-solo)" ;; esac
 
@@ -1602,7 +1594,7 @@ if [ "$upgrade" -eq 1 ]; then
     old_dropin="/etc/ssh/sshd_config.d/50-sd-solo-$(id -un).conf"
     ssh="$(ssh_upgrade_scope "$HOME_DIR" "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user" "$mode_name" "$HOME/.ssh/authorized_keys" "$old_dropin")"
     if [ "$ssh" != "off" ]; then
-      ssh_wanted=1; ssh_key=""
+      ssh_wanted=1
       say
       say "Solo's own ssh: $ssh, port $ssh_port, your Linux password or a key."
       if ! { command -v sshd >/dev/null 2>&1 || [ -x /usr/sbin/sshd ]; }; then

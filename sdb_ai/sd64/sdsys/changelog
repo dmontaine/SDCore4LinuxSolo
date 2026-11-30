@@ -20,6 +20,21 @@ After LS2.0-0 - in progress
                            calls !tkconfirm keeps its seven arguments; the third (the name) is now ignored.
                            Messages 11810 and 11813 are deleted.
 
+29 Nov 26  THE INSTALLER NO LONGER ASKS FOR OR TAKES AN SSH PUBLIC KEY.
+
+             What        - installsdsolo.sh no longer asks "Path to a public key to add for ssh into sd". The
+                           --ssh-key FILE option and the control file's ssh-public-key-file are gone: --ssh-key, or
+                           an ssh-public-key-file line that names a key, is refused by name, and the refusal gives
+                           the command that adds a key after the install. An empty ssh-public-key-file line, as
+                           older copies of sd-solo-setup.conf.sample have, is ignored with a warning.
+             Why         - the owner (29 Nov 2026): "remove it from solo to match core ... Solo is supposed to be a
+                           simpler system to use than core and this takes us in the opposite direction." SD Core's
+                           installer asks nothing about keys.
+             Does NOT    - Change ssh: its question, --ssh off|local|open, port 4251 and the sign-in with the Linux
+                           password are as they were. A key is added after the install, as before, with
+                           bash ~/SDCoreSolo/tools/solo-ssh.sh key-add ~/SDCoreSolo <public key file> (or API
+                           request 72). It does not touch the keys an installed Solo already has.
+
 LS2.0-0 - released 23 Nov 2026
 ------------------------------
 

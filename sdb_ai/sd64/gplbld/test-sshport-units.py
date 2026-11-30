@@ -21,7 +21,9 @@ WHAT IT MEASURES.  Every row runs the REAL script and prints the command line an
                  backup; a plain key and ANOTHER tree's line stay; running it twice moves nothing.
   UNIT rows    - the two ssh units as solo-service.sh --print writes them (local and open).
   INSTALLER    - ssh_upgrade_scope, cut out of installsdsolo.sh by its marker lines, for each
-                 evidence an upgrade can find; the new option refusals.
+                 evidence an upgrade can find; the new option refusals; and (owner, 29 Nov 2026: "remove it
+                 from solo to match core") the install takes no ssh key: --ssh-key and the control file's
+                 ssh-public-key-file are refused by name with the key-add command, ssh is on with no key.
   LOGIN rows   - sshd -i, started per connection exactly as the systemd unit does it
                  (systemd-socket-activate --inetd), with a stand-in for sd-solo: a good key
                  reaches the forced command on a pty and a command of the client's own is NOT
@@ -374,37 +376,59 @@ def suite(tools, work):
     else:
         dfunc = md.group(1)
 
-        def dflt(given, key, have, skip):
-            rcd, outd, errd = sh(["bash", "-c", dfunc + '\nssh_default_choice "%s" "%s" "%s" "%s"\n' % (given, key, have, skip)])
+        # 29 Nov 2026 (owner: "remove it from solo to match core"): the install takes no key, so a key is no longer an input here;
+        # ssh is on (local) by default with no key at all.
+        def dflt(given, have, skip):
+            rcd, outd, errd = sh(["bash", "-c", dfunc + '\nssh_default_choice "%s" "%s" "%s"\n' % (given, have, skip)])
             return outd.strip() if rcd == 0 else "rc=%d %s" % (rcd, errd.strip()[:60])
         dgot = {
-            "nothing asked, sshd here": dflt("", "", 1, 0),
-            "nothing asked, NO sshd (the package gets installed)": dflt("", "", 0, 0),
-            "nothing asked, NO sshd, --skip-packages": dflt("", "", 0, 1),
-            "nothing asked, sshd here, --skip-packages": dflt("", "", 1, 1),
-            "--ssh open, NO sshd": dflt("open", "", 0, 0),
-            "--ssh off, NO sshd": dflt("off", "", 0, 0),
-            "--ssh off, sshd here": dflt("off", "", 1, 0),
-            "a key given, NO sshd": dflt("", "/k.pub", 0, 0),
-            # a key is asking for ssh: it is not turned off by --skip-packages (the installer refuses that combination itself)
-            "a key given, NO sshd, --skip-packages": dflt("", "/k.pub", 0, 1),
+            "nothing asked, sshd here": dflt("", 1, 0),
+            "nothing asked, NO sshd (the package gets installed)": dflt("", 0, 0),
+            "nothing asked, NO sshd, --skip-packages": dflt("", 0, 1),
+            "nothing asked, sshd here, --skip-packages": dflt("", 1, 1),
+            "--ssh open, NO sshd": dflt("open", 0, 0),
+            "--ssh off, NO sshd": dflt("off", 0, 0),
+            "--ssh off, sshd here": dflt("off", 1, 0),
+            "--ssh local, sshd here": dflt("local", 1, 0),
         }
         dwant = {"nothing asked, sshd here": "local", "nothing asked, NO sshd (the package gets installed)": "local",
                  "nothing asked, NO sshd, --skip-packages": "off", "nothing asked, sshd here, --skip-packages": "local",
-                 "--ssh open, NO sshd": "open", "--ssh off, NO sshd": "off", "--ssh off, sshd here": "off", "a key given, NO sshd": "local",
-                 "a key given, NO sshd, --skip-packages": "local"}
-        row("INSTALL", "ssh_default_choice: nothing asked is local (the ssh server package is installed if missing); --skip-packages with no sshd makes it off; --ssh wins",
+                 "--ssh open, NO sshd": "open", "--ssh off, NO sshd": "off", "--ssh off, sshd here": "off", "--ssh local, sshd here": "local"}
+        row("INSTALL", "ssh_default_choice (no key argument): nothing asked is local (the ssh server package is installed if missing); --skip-packages with no sshd makes it off; --ssh wins",
             dgot == dwant, ["  %s -> %s" % (n, dgot[n]) for n in dwant] + ["  expected: %s" % dwant])
     refs = []
     # --upgrade is checked against a tree that exists, so the refusal under test is the one that comes back.
     open(os.path.join(tree, ".sdcore-install"), "w").write("commit x\nmode unmanaged\n")
-    for label, args, want in (("--ssh-match", ["--ssh-match"], "--ssh-match is gone"), ("--ssh sideways", ["--ssh", "sideways"], "off, local or open"),
-                              ("--ssh off --ssh-key", ["--ssh", "off", "--ssh-key", "/x"], "needs ssh on"),
-                              ("--upgrade --ssh local", ["--upgrade", "--home", tree, "--ssh", "local"], "takes no password")):
+    # --ssh-key is followed by a bad --ssh, so an installer that took the key again still stops here, before anything else, with
+    # the other refusal; the row then fails on the wording, never by running an install.
+    for label, args, want in (("--ssh-match", ["--ssh-match"], ["--ssh-match is gone"]), ("--ssh sideways", ["--ssh", "sideways"], ["off, local or open"]),
+                              ("--ssh-key", ["--ssh-key", "/x", "--ssh", "sideways"], ["--ssh-key is gone", "tools/solo-ssh.sh key-add"]),
+                              ("--upgrade --ssh local", ["--upgrade", "--home", tree, "--ssh", "local"], ["takes no password"])):
         rcx, outx, errx = sh(["bash", installer] + args)
-        refs.append((label, rcx == 2 and want in errx, errx.strip()[-70:]))
-    row("INSTALL", "the installer refuses --ssh-match, a bad --ssh, --ssh off with a key, and --upgrade with --ssh",
+        refs.append((label, rcx == 2 and all(w in errx for w in want), errx.strip()[-110:]))
+    row("INSTALL", "the installer refuses --ssh-match, a bad --ssh, --ssh-key by name with the key-add command, and --upgrade with --ssh",
         all(r[1] for r in refs), ["  %s: %s" % (r[0], r[2]) for r in refs])
+    # The control file's loop, cut out between "  in_install=0" and its "done", run on three files: a key named is refused by name
+    # with the key-add command; an empty ssh-public-key-file line (older copies of the sample) is warned about and the install goes on;
+    # ssh=local with no key is taken.
+    mc = re.search(r"^  in_install=0\n.*?^  done < \"\$control_file\"\n", src, re.M | re.S)
+    mk = re.search(r"^key_gone=.*\n", src, re.M)
+    if not mc or not mk:
+        row("INSTALL", "the control file's loop and key_gone are in the installer", False, ["  loop found: %s, key_gone found: %s" % (bool(mc), bool(mk))])
+    else:
+        cfs = []
+        for label, body, want_rc, want in (("a key named", "ssh-public-key-file=/home/x/.ssh/id_ed25519.pub\n", 2,
+                                            ["REFUSED: the control file's ssh-public-key-file is gone", "tools/solo-ssh.sh key-add"]),
+                                           ("an empty key line", "ssh-public-key-file=\nssh=local\n", 0, ["WARN: the control file's ssh-public-key-file is gone", "SSH=local"]),
+                                           ("ssh=local, no key", "ssh=local\n", 0, ["SSH=local"])):
+            cfp = os.path.join(work, "ctl-%s.conf" % re.sub(r"[^a-z]+", "-", label))
+            open(cfp, "w").write("[install]\n" + body)
+            prog = ('refuse() { echo "REFUSED: $*"; exit 2; }; warn() { echo "WARN: $*"; }\n' + mk.group(0) +
+                    'control_file="$1"\n' + mc.group(0) + 'echo "SSH=$cf_ssh"\n')
+            rcc, outc, errc = sh(["bash", "-c", prog, "cfloop", cfp])
+            cfs.append((label, rcc == want_rc and all(w in outc for w in want), "rc=%d %s" % (rcc, (outc + errc).strip()[-110:])))
+        row("INSTALL", "the control file: ssh-public-key-file with a key is refused by name with the key-add command; an empty one is warned about; ssh=local needs no key",
+            all(c[1] for c in cfs), ["  %s: %s" % (c[0], c[2]) for c in cfs])
 
     # ----------------------------------------------------------------- LOGIN
     login_suite(tools, work, tree, keys, k, ssh_tool)
@@ -629,7 +653,11 @@ MUTANTS = [
      'if [ "$have" != "1" ] && [ "$skip" = "1" ]; then echo off; else echo local; fi', 'if [ "$have" != "1" ]; then echo off; else echo local; fi'),
     ("--skip-packages with no sshd not honoured", "installsdsolo.sh",
      'if [ "$have" != "1" ] && [ "$skip" = "1" ]; then echo off; else echo local; fi', 'echo local'),
-    ("a key does not turn ssh on", "installsdsolo.sh", 'if [ -n "$key" ]; then echo local; return 0; fi', 'if false; then echo local; return 0; fi'),
+    # 29 Nov 2026 (owner: "remove it from solo to match core"): the removed key option must stay refused, by name, with the way to add one.
+    ("--ssh-key taken again", "installsdsolo.sh", '    --ssh-key)                refuse "--ssh-key is gone: $key_gone" ;;', '    --ssh-key)                shift 2 ;;'),
+    ("the control file's key silently ignored", "installsdsolo.sh",
+     'then refuse "the control file\'s ssh-public-key-file is gone: $key_gone"; fi', 'then :; fi'),
+    ("the refusal no longer names the key tool", "installsdsolo.sh", "tools/solo-ssh.sh key-add <install directory>", "tools/solo-ssh.sh <install directory>"),
     ("an explicit --ssh is overridden", "installsdsolo.sh", 'if [ -n "$given" ]; then echo "$given"; return 0; fi', 'if false; then echo "$given"; return 0; fi'),
     ("open listens locally", SVC_TOOL, 'if [ "$1" = "open" ]; then listen="0.0.0.0:$2"; else listen="127.0.0.1:$2"; fi',
      'listen="127.0.0.1:$2"'),

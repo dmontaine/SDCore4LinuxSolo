@@ -93,8 +93,10 @@ refusal "R10 --upgrade takes no password option" "keeps the passwords .*API and 
 refusal "R11 --managed is gone"             "--managed is gone"              "$W/h11" --account-password-file "$W/acc.pw" --admin-password-file "$W/adm.pw" --managed
 printf '[install]\nadmin-password=%s\napi=sometimes\n' "$(head -1 "$W/adm.pw")" > "$W/ctl-badapi.conf"
 refusal "R12 a bad api answer in the install file" "api in the control file must be off, local or open" "$W/h12" --control-file "$W/ctl-badapi.conf"
-printf '[install]\nadmin-password=%s\nssh=off\nssh-public-key-file=%s\n' "$(head -1 "$W/adm.pw")" "$W/acc.pw" > "$W/ctl-sshkey.conf"
-refusal "R13 ssh off in the install file with a key" "an ssh public key needs ssh on" "$W/h13" --control-file "$W/ctl-sshkey.conf"
+# 29 Nov 2026 (owner: "remove it from solo to match core"): the install takes no ssh key; both ways of giving one are refused by name.
+printf '[install]\nadmin-password=%s\nssh=local\nssh-public-key-file=%s\n' "$(head -1 "$W/adm.pw")" "$W/acc.pw" > "$W/ctl-sshkey.conf"
+refusal "R13 the install file's ssh-public-key-file is refused" "ssh-public-key-file is gone: .*solo-ssh.sh key-add" "$W/h13" --control-file "$W/ctl-sshkey.conf"
+refusal "R13b --ssh-key is refused" "--ssh-key is gone: .*solo-ssh.sh key-add" "$W/h13b" --ssh-key "$W/acc.pw" --account-password-file "$W/acc.pw" --admin-password-file "$W/adm.pw"
 printf '[install]\nadmin-password=%s\nglobal-password=\n' "$(head -1 "$W/adm.pw")" > "$W/ctl-noglobal.conf"
 refusal "R14 an install file with no global password still asks for the account password" "no account password was given and there is no terminal to ask on" "$W/h14" --control-file "$W/ctl-noglobal.conf"
 # LSOLO 39: the one non-empty folder the installer will use is what an uninstall that kept the data leaves - the
@@ -106,7 +108,7 @@ refusal "R16 --upgrade takes no --reload-data" "keeps the passwords .*the accoun
 refusal "R17 --reload-data and --start-clean contradict" "contradict each other" "$W/h17" --reload-data --start-clean
 printf '[install]\nadmin-password=%s\nreload-data=maybe\n' "$(head -1 "$W/adm.pw")" > "$W/ctl-badreload.conf"
 refusal "R18 a bad reload-data answer in the install file" "reload-data in the control file must be yes or no" "$W/h18" --control-file "$W/ctl-badreload.conf"
-absent=0; for d in h1 h2 h2b h4 h5 h7 h11 h12 h13 h14 h17 h18; do [ -e "$W/$d" ] && absent=1; done
+absent=0; for d in h1 h2 h2b h4 h5 h7 h11 h12 h13 h13b h14 h17 h18; do [ -e "$W/$d" ] && absent=1; done
 [ "$absent" -eq 0 ] && leg "R7 a refusal creates nothing" "h1, h2, h4 and h5 do not exist" 0 "none created" || leg "R7 a refusal creates nothing" "h1, h2, h4, h5 do not exist" 1 "one was created"
 
 if [ "$full" -eq 1 ]; then

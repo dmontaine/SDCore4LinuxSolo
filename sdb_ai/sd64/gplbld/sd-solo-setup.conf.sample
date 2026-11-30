@@ -72,15 +72,13 @@ ssh=
 
 deny-verbs=
 
-# ssh-public-key-file
-#   A public key file (on this computer) whose owner may ssh straight into sd,
-#   on Solo's own ssh port (4251).  A key is optional: ssh also takes the user's
-#   Linux account name and password.  Leave it blank for none.
-#   (The SD Core server that manages a computer installs its own key through
-#   the API.)
-#ssh-public-key-file=/home/alex/.ssh/id_ed25519.pub
-
-ssh-public-key-file=
+# ssh-public-key-file is GONE (29 Nov 2026, as SD Core's installer): the install
+# adds no ssh key.  A line naming a key is refused; an empty one is ignored with
+# a warning.  ssh takes the user's Linux account name and password; to add a
+# key after the install:
+#     bash ~/SDCoreSolo/tools/solo-ssh.sh key-add ~/SDCoreSolo <public key file>
+# (The SD Core server that manages a computer installs its own key through
+# the API.)
 
 # ssh-match is GONE (LSOLO 29): Solo's ssh has its own port now and no longer
 # uses the machine's sshd_config.d.  A line naming it is ignored with a warning.

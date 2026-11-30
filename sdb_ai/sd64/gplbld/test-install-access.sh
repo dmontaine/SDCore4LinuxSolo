@@ -17,8 +17,11 @@
 #   A2  not interactive -> off; an --api given on the command line is kept and nothing is asked
 #   S1  ssh, with sshd present: y opens it; Enter, n, no, maybe and an ended input give local (this computer only)
 #   S2  no sshd and --skip-packages: off, no question, a warning naming the two commands
-#   S3  a key given, or --ssh given, or not interactive: no question; the key or the default or the given value
+#   S3  --ssh given, or not interactive: no question; the given value or the default
 #   Q   the block asks exactly two questions, each ending (y/N); no off/local/open prompt is left in the installer
+#   K   (owner, 29 Nov 2026: "remove it from solo to match core") no question anywhere in the installer asks for an ssh key
+#       (no "read -p" naming a key) and no code line uses ssh_key: a key is added after the install with tools/solo-ssh.sh
+#       key-add.  The refusals of --ssh-key and ssh-public-key-file are test-sshport-units.py's rows.
 # ANCHORED ON THE VARIABLES the block set (api=, ssh=) and on how many prompts it printed.
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -48,6 +51,7 @@ if [ "${1:-}" = "--selftest" ]; then
   mutant prompt-yn-swapped   "$A s|(y/N) \" yn_api|(Y/n) \" yn_api|"
   mutant old-prompt-back     "/^# ACCESS-ASK-END/i read -r -p \"API listener [off/local/open] (default off): \" x < /dev/tty || true"
   mutant noninteractive-open "$A s/^    api=\"off\"$/    api=\"open\"/"
+  mutant key-question-back   "/^# ACCESS-ASK-END/a read -r -p \"Path to a public key to add for ssh into sd (blank to skip): \" ssh_key < /dev/tty || true"
   echo "selftest: $caught of $total mutants caught, $missed missed"
   [ "$missed" -eq 0 ]
   exit $?
@@ -68,13 +72,13 @@ printf '%s\n' "$BLK" | grep -q '^have_sshd=\$HAVE$' || { echo "test-install-acce
 pass=0; fail=0
 row() { if [ "$2" -eq 0 ]; then pass=$((pass+1)); echo "  [PASS] $1"; else fail=$((fail+1)); echo "  [FAIL] $1   <- $3"; fi; }
 
-run() {   # input interactive have-sshd skip-packages given-api given-ssh key
-  printf '%s' "$1" | OPTS="$OPTS" FN="$FN" BLK="$BLK" IA="$2" HAVE="$3" SKIP="$4" GA="$5" GS="$6" KEY="$7" bash -c '
+run() {   # input interactive have-sshd skip-packages given-api given-ssh
+  printf '%s' "$1" | OPTS="$OPTS" FN="$FN" BLK="$BLK" IA="$2" HAVE="$3" SKIP="$4" GA="$5" GS="$6" bash -c '
       eval "$OPTS"
       say() { :; }; warn() { echo "WARN: $*"; }; refuse() { echo "REFUSED: $*"; exit 3; }
       read() { [ "${2:-}" = -p ] && echo "PROMPT: $3"; builtin read "$@"; }   # read -p prints its prompt only on a terminal
       eval "$FN"
-      interactive=$IA; skip_pkgs=$SKIP; api=$GA; ssh=$GS; ssh_key=$KEY; api_port=4249; ssh_port=4251; managed=0
+      interactive=$IA; skip_pkgs=$SKIP; api=$GA; ssh=$GS; api_port=4249; ssh_port=4251; managed=0
       eval "$BLK"
       echo "API=$api SSH=$ssh"' 2>&1
 }
@@ -97,14 +101,17 @@ row "S1 ssh with sshd: only y or yes opens it; anything else is this computer on
 out=$(run "n"$'\n'"y"$'\n' 1 0 1 "" "" "")
 row "S2 no sshd and --skip-packages: off, not asked, a warning with the commands" \
     "$([[ "$out" == *"SSH=off"* && "$out" == *"WARN: no ssh server program"* && "$out" == *"solo-ssh.sh setup"* ]] && [ "$(nprompts "$out")" = 1 ] && echo 0 || echo 1)" "$out"
-o1=$(run "n"$'\n'"y"$'\n' 1 1 0 "" "" /tmp/k.pub); o2=$(run "n"$'\n'"y"$'\n' 1 1 0 "" off ""); o3=$(run "" 0 1 0 "" "" "")
-row "S3 a key, a given --ssh, or no terminal: ssh not asked (local, off, local)" \
+o1=$(run "n"$'\n'"y"$'\n' 1 1 0 "" local ""); o2=$(run "n"$'\n'"y"$'\n' 1 1 0 "" off ""); o3=$(run "" 0 1 0 "" "" "")
+row "S3 a given --ssh, or no terminal: ssh not asked (local, off, local)" \
     "$([[ "$o1" == *"SSH=local"* && "$o2" == *"SSH=off"* && "$o3" == *"SSH=local"* ]] && [ "$(nprompts "$o1")" = 1 ] && [ "$(nprompts "$o2")" = 1 ] && [ "$(nprompts "$o3")" = 0 ] && echo 0 || echo 1)" "$o1 | $o2 | $o3"
 
 nq=$(printf '%s\n' "$BLK" | grep -c 'read -r -p')
 yn=$(printf '%s\n' "$BLK" | grep 'read -r -p' | grep -c '(y/N) "')
 old=$(grep -v '^ *#' "$INST" | grep -c -E '\[off/local/open\]' || true)
 row "Q two questions, each (y/N); no off/local/open prompt left" "$([ "$nq" = 2 ] && [ "$yn" = 2 ] && [ "$old" = 0 ] && echo 0 || echo 1)" "questions=$nq yn=$yn old=$old"
+kq=$(grep -v '^ *#' "$INST" | grep 'read -r -p' | grep -c -i 'key' || true)
+kv=$(grep -v '^ *#' "$INST" | grep -c 'ssh_key' || true)
+row "K no question asks for an ssh key and no code line uses ssh_key (a key is added after the install)" "$([ "$kq" = 0 ] && [ "$kv" = 0 ] && echo 0 || echo 1)" "key questions=$kq ssh_key lines=$kv"
 
 echo "test-install-access: $pass passed, $fail failed"
 [ "$pass" -eq 0 ] && { echo "test-install-access: NOTHING RAN"; exit 2; }
