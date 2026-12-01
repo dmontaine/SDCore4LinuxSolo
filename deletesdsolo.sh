@@ -221,8 +221,12 @@ say
 if [ -z "$data" ]; then
   if [ "$interactive" -eq 1 ]; then
     say "Your data is the account's files in $H/user_accounts/sduser; your configuration is $H/sd.conf."
-    read -r -p "Keep them (left where they are, for a new install to reload) or delete them? [keep/delete] " data < /dev/tty
-    case "$data" in keep|delete) ;; *) refuse "answer keep or delete (got '$data'); nothing was changed" ;; esac
+    # 1 Dec 26 (S.316 stage 2): Enter keeps, as Core's "Keep your existing accounts? (Y/n)" and both Windows uninstallers' Keep; an answer
+    #            that is neither asks again (it was a refusal, and Enter refused: a behaviour Core does not have).
+    while :; do
+      read -r -p "Keep them (left where they are, for a new install to reload) or delete them? (Keep/delete) " data < /dev/tty || refuse "no answer; nothing was changed"
+      case "$data" in ""|keep|KEEP|Keep|k|K) data="keep"; break ;; delete|DELETE|Delete) data="delete"; break ;; *) say "Please answer keep or delete." ;; esac
+    done
   else
     # LSOLO 39 (agreed with Windows Solo, whose silent uninstall does the same): nothing is deleted unasked.
     data="keep"

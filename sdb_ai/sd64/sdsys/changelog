@@ -1,6 +1,16 @@
 After LS2.0-0 - in progress
 ---------------------------
 
+1 Dec 26  THE UNINSTALL'S KEEP-OR-DELETE QUESTION KEEPS YOUR DATA ON ENTER.
+
+             What        - deletesdsolo.sh asks "Keep them ... or delete them? (Keep/delete)": Enter, keep or k
+                           keeps your data and configuration; delete deletes them; any other answer asks again.
+             Why         - Enter used to stop the uninstall with a refusal, and so did a mistyped answer.  SD Core
+                           for Linux's uninstaller keeps your accounts on Enter, and both Windows uninstallers keep
+                           by default; the four-version behaviour check found the difference.
+             Does NOT    - Change --keep-data, --delete-data or --yes, or what is kept or deleted.  With no terminal
+                           to ask on, the data is still kept.
+
 30 Nov 26  "CONTINUE?" DEFAULTS TO NO, AND WITH AN SSH SERVER INSTALLED THE SSH MENU OFFERS "NO SSH ACCESS" FIRST.
 
              What        - The install's and the upgrade's "Continue?" are now [y/N]: Enter cancels and changes
