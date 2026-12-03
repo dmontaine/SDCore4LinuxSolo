@@ -30,7 +30,12 @@
 # passwords and asks for none.  To remove what was kept for good: rm -rf <home>.
 #
 # Linger is left as it is: it is a persistent setting of your account and other things
-# may rely on it.  A firewall rule the installer added is not removed; the script says so.
+# may rely on it.  The firewall rules the installer added for 4249 and 4251 stay with kept data and are removed with deleted
+# data (S.283; this line said "not removed" until 3 Dec 2026, audit G6).
+# 03 Dec 2026 (S.333, owner: "Every zone, as Windows"; carried from SD Core 0adf0461): the rules come out of exactly the firewalld zones
+# <home>/fw-zones records (no record: the default zone, as before), runtime and saved, a stopped firewalld's saved configuration too; a zone
+# closed by hand is said and left; ufw's rule is found with "ufw show added", which lists it while ufw is inactive too, and only the rule
+# for every address is removed, never one the administrator narrowed.  fw-zones stays with kept data.  SOLO-FIREWALL below.
 #
 # The last line of a good run is "SOLO DELETE COMPLETE <home>".
 # EXIT: 0 done; 1 a step failed; 2 refused to start.
@@ -120,6 +125,8 @@ keep_prune() {
     if [ -d "$d/$n" ] && [ ! -L "$d/$n" ]; then keep+=(! -name "$n"); fi
   done
   if [ -f "$d/viewers" ] && [ ! -L "$d/viewers" ]; then keep+=(! -name viewers); fi
+  # 3 Dec 26 (S.333): fw-zones, the record of the firewall rules the installer added, which stay with kept data (S.283), on the same terms (a regular file).
+  if [ -f "$d/fw-zones" ] && [ ! -L "$d/fw-zones" ]; then keep+=(! -name fw-zones); fi
   find "$d" -mindepth 1 -maxdepth 1 ! -name user_accounts ! -name sd.conf ${keep[@]+"${keep[@]}"} -exec rm -rf {} +
 }
 # END keep_prune
@@ -368,6 +375,13 @@ if [ "$pam_ours" -eq 1 ]; then
   else warn "$PAMFILE was NOT removed; remove it as an administrator (sudo rm $PAMFILE)"; fi
 fi
 
+# 03 Dec 26 (S.333): the installer's record of the firewall rules it added (<home>/fw-zones) is read BEFORE the tree goes: solo_firewall, at the end,
+#            removes by it when the data is deleted.  With the data kept it stays in the tree (keep_prune), as the rules do.
+# FW-RECORD-READ-BEGIN
+fw_rec_text=""
+if [ -f "$H/fw-zones" ] && [ ! -L "$H/fw-zones" ]; then fw_rec_text="$(cat "$H/fw-zones" 2>/dev/null || true)"; fi
+# FW-RECORD-READ-END
+
 # ---- 3. the data, then the tree
 kept=0
 if [ "$data" = "keep" ]; then
@@ -414,16 +428,21 @@ fi
 #            (ufw and firewalld), as Windows Solo's uninstaller removes its rules.  They used to be only reported.  4243 is OpenQM's and ScarletDME's port and
 #            is never touched.  Port 22 is not Solo's and is not looked at.  A rule sudo cannot remove without a password is named with the command.
 #            test-delete-solofirewall.sh runs this block.
+# 03 Dec 26  S.333 (owner, 3 Dec 2026: "Every zone, as Windows"; SD Core 0adf0461): firewalld's rules come out of exactly the zones fw-zones records
+#            ($fw_rec_text, read before the tree went), runtime and saved with no --reload, a stopped firewalld's saved configuration too; a recorded zone
+#            that no longer lists the port was closed by hand and is said and left.  No record (an install before 3 Dec 26): the default zone, as before.
+#            ufw's rule is found with "ufw show added" (S.336: an inactive ufw gets the rule too, and "ufw status" lists nothing while it is inactive) and
+#            only the rule for every address, "ufw allow PORT/tcp", is removed: rules the administrator narrowed by address are never touched.
 # SOLO-FIREWALL-BEGIN
 solo_firewall() {   # solo_firewall keep|delete
-  local mode="$1" ufw_rules p what
+  local mode="$1" ufw_added p what z zones fwd_live=0
   # 22 Nov 26: or /usr/sbin/ufw - an ordinary user's PATH on Debian has no /usr/sbin, so `command -v ufw` found nothing and this whole step was skipped
   # (seen on the VM).  sudo finds ufw through its own secure_path.
   if command -v ufw >/dev/null 2>&1 || [ -x /usr/sbin/ufw ]; then
-    ufw_rules="$(sudo -n ufw status 2>/dev/null || true)"
+    ufw_added="$(sudo -n ufw show added 2>/dev/null || true)"
     for p in 4249 4251; do
       what="$( [ "$p" = 4249 ] && echo API || echo ssh )"
-      printf '%s\n' "$ufw_rules" | grep -qE "^$p/tcp .*ALLOW" || continue
+      printf '%s\n' "$ufw_added" | grep -qxF "ufw allow $p/tcp" || continue
       if [ "$mode" = keep ]; then
         say "ufw: the rule for TCP $p, this product's $what port, is kept with your data (an uninstall that deletes the data removes it)"
       elif sudo -n ufw delete allow "$p/tcp" >/dev/null 2>&1; then
@@ -432,14 +451,43 @@ solo_firewall() {   # solo_firewall keep|delete
         warn "ufw still allows TCP $p, this product's $what port; remove it with 'sudo ufw delete allow $p/tcp'"
       fi
     done
-    if printf '%s\n' "$ufw_rules" | grep -qE '^4243/tcp .*ALLOW'; then
+    if printf '%s\n' "$ufw_added" | grep -qxF 'ufw allow 4243/tcp'; then
       warn "ufw allows TCP 4243: that is OpenQM's and ScarletDME's port, not this product's, so it was left alone"
     fi
   fi
   # (systemd, not "firewall-cmd --state", which polkit refuses an ordinary user - Fedora 44.)
-  if command -v firewall-cmd >/dev/null 2>&1 && systemctl is-active --quiet firewalld 2>/dev/null; then
+  if systemctl is-active --quiet firewalld 2>/dev/null; then fwd_live=1; fi
+  for p in 4249 4251; do
+    what="$( [ "$p" = 4249 ] && echo API || echo ssh )"
+    zones="$(printf '%s\n' "${fw_rec_text:-}" | awk -v p="$p/tcp" '$1 == p && NF == 2 { print $2 }' | grep -E '^[A-Za-z0-9_.-]+$' || true)"
+    [ -n "$zones" ] || continue
+    command -v firewall-cmd >/dev/null 2>&1 || command -v firewall-offline-cmd >/dev/null 2>&1 || { warn "fw-zones names firewalld zones for TCP $p but firewalld is not installed: nothing removed"; continue; }
+    for z in $zones; do
+      if [ "$fwd_live" -eq 1 ]; then
+        sudo -n firewall-cmd --permanent --zone="$z" --list-ports 2>/dev/null | tr ' ' '\n' | grep -qx -- "$p/tcp" \
+          || { say "firewalld zone $z no longer allows TCP $p ($what): closed by hand, left so."; continue; }
+      else
+        sudo -n firewall-offline-cmd --zone="$z" --list-ports 2>/dev/null | tr ' ' '\n' | grep -qx -- "$p/tcp" \
+          || { say "firewalld zone $z no longer allows TCP $p ($what): closed by hand, left so."; continue; }
+      fi
+      if [ "$mode" = keep ]; then
+        say "firewalld: TCP $p, this product's $what port, is kept in zone $z with your data (an uninstall that deletes the data removes it)"
+      elif [ "$fwd_live" -eq 1 ]; then
+        sudo -n firewall-cmd -q --zone="$z" --remove-port="$p/tcp" 2>/dev/null || true   # the runtime set: it may not hold it, which is not a failure
+        if sudo -n firewall-cmd -q --permanent --zone="$z" --remove-port="$p/tcp" 2>/dev/null; then say "firewalld: removed TCP $p ($what) from zone $z"
+        else warn "firewalld zone $z still allows TCP $p, this product's $what port; remove it with 'sudo firewall-cmd --zone=$z --remove-port=$p/tcp && sudo firewall-cmd --permanent --zone=$z --remove-port=$p/tcp'"; fi
+      elif sudo -n firewall-offline-cmd --zone="$z" --remove-port="$p/tcp" >/dev/null 2>&1; then
+        say "firewalld (not running): removed TCP $p ($what) from zone $z's saved configuration"
+      else
+        warn "firewalld zone $z still allows TCP $p, this product's $what port; remove it with 'sudo firewall-offline-cmd --zone=$z --remove-port=$p/tcp'"
+      fi
+    done
+  done
+  # No record for a port (an install before 3 Dec 26): the default zone's exact entry, as before.
+  if command -v firewall-cmd >/dev/null 2>&1 && [ "$fwd_live" -eq 1 ]; then
     for p in 4249 4251; do
       what="$( [ "$p" = 4249 ] && echo API || echo ssh )"
+      printf '%s\n' "${fw_rec_text:-}" | awk -v p="$p/tcp" '$1 == p && NF == 2 && $2 != "(ufw)" { f = 1 } END { exit !f }' && continue
       # the exact entry: Fedora Workstation's own 1025-65535/tcp would answer --query-port too
       sudo -n firewall-cmd --permanent --list-ports 2>/dev/null | tr ' ' '\n' | grep -qx -- "$p/tcp" || continue
       if [ "$mode" = keep ]; then

@@ -62,8 +62,9 @@ if [ "${1:-}" = "--selftest" ]; then
   mutant register-silent     i 's/^  "NOT carried"\*) switch_steps/  "never matches") switch_steps/'
   mutant count-is-success    s 's/if \[ -n "\$jr_n" \] \&\& \[ "\$jr_n" -eq "\$jr_total" \]; then/if [ -n "$jr_n" ]; then/'
   mutant names-not-said      s '/echo "solo-stage: job-not-restored: \$jr_name"/d'
-  mutant ufw-failure-silent  i 's/|| fw_failed "\$what" "sudo ufw/|| : "$what" "sudo ufw/'
-  mutant fwd-failure-silent  i 's/|| fw_failed "\$what" "sudo firewall-cmd/|| : "$what" "sudo firewall-cmd/'
+  mutant ufw-failure-silent  i 's/        fw_failed "\$what" "sudo ufw allow/        : "$what" "sudo ufw allow/'
+  mutant fwd-failure-silent  i 's/then fw_failed "\$what" "\$(fwd_every_zone_cmd/then : "$what" "$(fwd_every_zone_cmd/'
+  mutant fwd-offline-silent  i 's/else fw_failed "\$what" "sudo firewall-offline-cmd/else : "$what" "sudo firewall-offline-cmd/'
   mutant deleter-no-block    r 's/^restore_warn_block "To correct.*$/:/'
   mutant deleter-joined      r 's/^    restore_warn "\$title" "remote.api \$a"$/    restore_warn "$title" "remote.api $a   and   remote.ssh $s"/'
   echo "selftest: $caught caught, $missed missed"
@@ -209,8 +210,9 @@ done
 ! grep -E '^[^#]*restore_warn "' "$INSTALLER" "$REMOVER" | grep -q -E 'set\.job restore|   and   |open\|local\|off[^>]' || bad="$bad a-refused-or-joined-line"
 row "T2 every verb printed is in Solo's vocabulary; no set.job restore and no two commands on a line" "$([ -z "$bad" ] && echo 0 || echo 1)" "$bad"
 fw="$(awk '/^fw_open\(\)/,/^}/' "$INSTALLER")"
-row "T3 a firewall rule that fails (ufw or firewalld) gets Windows' warning with the terminal's command, under the box" \
-  "$(printf '%s\n' "$fw" | grep -qF '|| fw_failed "$what" "sudo ufw allow $port/tcp"' && printf '%s\n' "$fw" | grep -qF '|| fw_failed "$what" "sudo firewall-cmd --permanent --add-port=$port/tcp && sudo firewall-cmd --reload"' && grep -qF 'WARNING: NO FIREWALL RULE LETS OTHER COMPUTERS REACH $name.' "$INSTALLER" && grep -q '^if \[ "${#fw_warns\[@\]}" -gt 0 \]; then printf' "$INSTALLER" && echo 0 || echo 1)"
+# 3 Dec 26 (S.333, S.336): firewalld's line is now the every-zone one (fwd_every_zone_cmd), or firewall-offline-cmd for a stopped firewalld.
+row "T3 a firewall rule that fails (ufw, firewalld running or stopped) gets Windows' warning with the terminal's command, under the box" \
+  "$(printf '%s\n' "$fw" | grep -qF '        fw_failed "$what" "sudo ufw allow $port/tcp"' && printf '%s\n' "$fw" | grep -qF 'then fw_failed "$what" "$(fwd_every_zone_cmd "$port/tcp")"' && printf '%s\n' "$fw" | grep -qF 'else fw_failed "$what" "sudo firewall-offline-cmd --add-port=$port/tcp"' && grep -qF 'WARNING: NO FIREWALL RULE LETS OTHER COMPUTERS REACH $name.' "$INSTALLER" && grep -q '^if \[ "${#fw_warns\[@\]}" -gt 0 \]; then printf' "$INSTALLER" && echo 0 || echo 1)"
 l_done="$(grep -n -x -F -m1 'say "SOLO DELETE COMPLETE $H"' "$REMOVER" | cut -d: -f1)"; l_dblk="$(grep -n -x -F -m1 -- "restore_warn_block \"$HOWR\"" "$REMOVER" | cut -d: -f1)"
 row "T4 the remover prints its box after 'SOLO DELETE COMPLETE' and says the steps are for after the next install" "$([ -n "$l_done" ] && [ -n "$l_dblk" ] && [ "$l_done" -lt "$l_dblk" ] && echo 0 || echo 1)" "complete $l_done, block $l_dblk"
 

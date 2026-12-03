@@ -113,6 +113,9 @@
 # us in the opposite direction"): THE INSTALL TAKES NO SSH KEY.  The key question, --ssh-key FILE and the control file's
 # ssh-public-key-file are gone, as SD Core's installer asks nothing about keys; --ssh-key and a non-empty ssh-public-key-file are
 # refused by name with the command that adds a key after the install (tools/solo-ssh.sh key-add, unchanged, as is ssh itself).
+# 03 Dec 2026 (S.333, owner: "Every zone, as Windows"; S.336, audit D4; carried from SD Core 0adf0461): an open door's firewall rule goes into every
+# active firewalld zone, or an installed but inactive ufw or firewalld, and is recorded in <home>/fw-zones; an upgrade or a reload of kept data keeps
+# the administrator's narrowing (a zone closed by hand, a ufw rule narrowed by address).  FW-ZONES, FW-KEEP below.
 
 set -euo pipefail
 
@@ -306,7 +309,8 @@ is_kept_tree() {   # is_kept_tree DIR: what "deletesdsolo.sh --keep-data" leaves
       # 17 Nov 26 (S.247): the scheduled jobs' definitions ($jobs) are kept data on the same terms.
       # 20 Nov 26 (S.278): the account register (solo-stage.sh carries its administrator switches), on the same terms.
       '$cred'|'$jobs'|accounts|sd-tls|sshd|ai|netlogins) { [ -d "$e" ] && [ ! -L "$e" ] && [ "$(stat -c %u "$e")" = "$(id -u)" ]; } || return 1 ;;
-      audit|audit.*|start.default|doors.saved) { [ -f "$e" ] && [ ! -L "$e" ] && [ "$(stat -c %u "$e")" = "$(id -u)" ]; } || return 1 ;;
+      # 03 Dec 26 (S.333): fw-zones, the record of the firewall rules this product added, which stay with kept data (S.283), on the same terms.
+      audit|audit.*|start.default|doors.saved|fw-zones) { [ -f "$e" ] && [ ! -L "$e" ] && [ "$(stat -c %u "$e")" = "$(id -u)" ]; } || return 1 ;;
       # 22 Nov 26 (S.287): the PDF reader allow-list, the documents in pdf/ and a managed computer's denied commands, on the same terms.
       solo.policy|pdf) { [ -d "$e" ] && [ ! -L "$e" ] && [ "$(stat -c %u "$e")" = "$(id -u)" ]; } || return 1 ;;
       viewers) { [ -f "$e" ] && [ ! -L "$e" ] && [ "$(stat -c %u "$e")" = "$(id -u)" ]; } || return 1 ;;
@@ -1701,24 +1705,125 @@ if [ "$upgrade" -eq 0 ] && [ "$ssh_wanted" -eq 1 ] && [ "$no_service" -eq 1 ]; t
   warn "ssh is set up but NOT listening (no service): bash $HOME_DIR/tools/solo-service.sh install $HOME_DIR --ssh $ssh"
 fi
 # LSOLO 32 (owner, 4 Oct 2026: "yes - for both sd core and sd solo"): firewalld as well as ufw.
-# On the Fedora VM "open" got no rule, and a connection from outside timed out at firewalld.  The
-# rule goes to whichever of the two is RUNNING (ufw first, as before); with neither, the warning.
-fw_open() {   # fw_open PORT WHAT
-  local port="$1" what="$2"
-  # 22 Nov 26: or /usr/sbin/ufw - on Debian an ordinary user's PATH has no /usr/sbin, so an active ufw was never found and the rule never added (the VM).
-  if { command -v ufw >/dev/null 2>&1 || [ -x /usr/sbin/ufw ]; } && sudo -n ufw status 2>/dev/null | grep -q 'Status: active'; then
-    say "ufw is active: opening TCP $port for $what (sudo)."
-    sudo ufw allow "$port/tcp" || fw_failed "$what" "sudo ufw allow $port/tcp"   # S.292, S.299
-  # "firewall-cmd --state" is refused by polkit for an ordinary user (measured on Fedora 44:
-  # "Authorization failed", so a running firewalld read as stopped); systemd answers anyone.
-  elif command -v firewall-cmd >/dev/null 2>&1 && systemctl is-active --quiet firewalld 2>/dev/null; then
-    say "firewalld is running: opening TCP $port for $what (sudo)."
-    { sudo firewall-cmd -q --permanent --add-port="$port/tcp" && sudo firewall-cmd -q --reload; } \
-      || fw_failed "$what" "sudo firewall-cmd --permanent --add-port=$port/tcp && sudo firewall-cmd --reload"   # S.292, S.299
+# On the Fedora VM "open" got no rule, and a connection from outside timed out at firewalld.
+# 03 Dec 26  S.336 (Linux network audit D4; SD Core's installer does this since 4 Oct): the front end is chosen as SD Core's installer chooses it - an
+#            active ufw, a running firewalld, then an INSTALLED ufw, then an installed firewalld - so a firewall that is installed but not on gets the rule
+#            in its saved configuration, and turning it on later does not shut out the door the answer opened.  With neither, the warning, as before.
+#            "firewall-cmd --state" is refused by polkit for an ordinary user (measured on Fedora 44), so "running" is asked of systemd, which answers anyone;
+#            /usr/sbin/ufw is looked for too, as an ordinary user's PATH on Debian has no /usr/sbin (22 Nov 26).
+# 03 Dec 26  S.333 (owner, 3 Dec 2026: "Every zone, as Windows"; SD Core 0adf0461): with firewalld the rule goes into EVERY ACTIVE zone, runtime and saved,
+#            with no --reload, and each zone it is added to is written in <home>/fw-zones ("PORT/PROTO ZONE"; "PORT/PROTO (ufw)" for ufw's rule), the record
+#            deletesdsolo.sh removes by, so it never takes out a rule this product did not add.  A zone that already admits the port gets nothing.  The record
+#            is in the tree (Solo writes nothing of its own outside your home) and stays with your data at Keep, as the rules do (S.283).  On an upgrade or a
+#            reload of kept data (fw_keep=1) the administrator's narrowing is kept (owner, 3 Dec 2026: "sd opens the ports up but the admin can close them in
+#            specific zones using the firewall"): the zones on the record are not opened again, so a zone closed by hand stays closed, and a ufw rule for
+#            every address that was taken out (narrowed to some addresses) is not put back.  test-install-solofwzones.sh runs these functions.
+# FW-ZONES-BEGIN
+fw_rec="$HOME_DIR/fw-zones"
+fw_keep=0   # 1 on an upgrade or a reload of kept data (set below, before the doors are opened)
+fwd_up() { systemctl is-active --quiet firewalld 2>/dev/null; }
+have_ufw() { command -v ufw >/dev/null 2>&1 || [ -x /usr/sbin/ufw ]; }
+fw_kind() {   # -> ufw | firewalld | none, chosen in SD Core's order
+  if have_ufw && sudo ufw status 2>/dev/null | grep -q '^Status: active'; then echo ufw
+  elif command -v firewall-cmd >/dev/null 2>&1 && fwd_up; then echo firewalld
+  elif have_ufw; then echo ufw
+  elif command -v firewall-cmd >/dev/null 2>&1 || command -v firewall-offline-cmd >/dev/null 2>&1; then echo firewalld
+  else echo none; fi
+}
+fwd_zone_ok() { case "$1" in ''|*[!A-Za-z0-9_.-]*) return 1 ;; esac; return 0; }
+fwd_saved() {   # fwd_saved ZONE ARGS... - asks the zone's saved configuration
+  local z="$1"; shift
+  if fwd_up; then sudo firewall-cmd --permanent --zone="$z" "$@"; else sudo firewall-offline-cmd --zone="$z" "$@"; fi
+}
+fwd_zones_now() {   # the zones a rule goes to, one per line; the fallback is said on stderr
+  local z
+  if fwd_up; then
+    z="$(sudo firewall-cmd --get-active-zones 2>/dev/null | grep -v '^[[:space:]]' | awk '{ print $1 }' || true)"
+    if [ -n "$z" ]; then printf '%s\n' "$z"; return 0; fi
+    echo "firewalld has no active zone, so the rule goes to its default zone." >&2
+    sudo firewall-cmd --get-default-zone 2>/dev/null || true
   else
-    warn "$what is open on port $port; if a firewall runs on this computer, allow TCP $port"
+    echo "firewalld is not running, so the rule goes to its default zone's saved configuration." >&2
+    sudo firewall-offline-cmd --get-default-zone 2>/dev/null || true
   fi
 }
+fwd_zone_allows() {   # fwd_zone_allows ZONE PORT/PROTO - the zone's saved configuration admits it (target ACCEPT, an entry, or a range)
+  [ "$(fwd_saved "$1" --get-target 2>/dev/null || true)" = ACCEPT ] && return 0
+  fwd_saved "$1" --query-port="$2" >/dev/null 2>&1
+}
+fw_record_add() {   # fw_record_add PORT/PROTO WHERE (a zone, or "(ufw)")
+  if [ ! -f "$fw_rec" ]; then
+    printf '%s\n' '# The firewall rules SD Core Solo added (installsdsolo.sh): "PORT/PROTO ZONE" a firewalld zone, "PORT/PROTO (ufw)" ufw.  deletesdsolo.sh removes exactly these.' \
+      > "$fw_rec" || return 1
+    chmod 600 "$fw_rec" || return 1
+  fi
+  grep -qxF -- "$1 $2" "$fw_rec" && return 0
+  printf '%s %s\n' "$1" "$2" >> "$fw_rec"
+}
+fw_recorded() {   # fw_recorded PORT/PROTO -> what the record names for it, one a line
+  { [ -f "$fw_rec" ] && [ ! -L "$fw_rec" ]; } || return 0
+  awk -v p="$1" '$1 == p && NF == 2 { print $2 }' "$fw_rec"
+}
+fwd_allow_zones() {   # fwd_allow_zones PORT/PROTO - every active zone (with none, or firewalld stopped, the default zone, said)
+  local z zones bad=0
+  zones="$(fwd_zones_now)"
+  [ -n "$zones" ] || return 1
+  for z in $zones; do
+    fwd_zone_ok "$z" || continue
+    if fwd_zone_allows "$z" "$1"; then say "firewalld zone $z already admits $1; nothing added there."; continue; fi
+    if fwd_up; then
+      { sudo firewall-cmd -q --zone="$z" --add-port="$1" && sudo firewall-cmd -q --permanent --zone="$z" --add-port="$1"; } || { bad=1; continue; }
+    else
+      sudo firewall-offline-cmd --zone="$z" --add-port="$1" > /dev/null || { bad=1; continue; }
+    fi
+    fw_record_add "$1" "$z" || warn "could not write $fw_rec: the uninstaller will not know that firewalld zone $z holds $1"
+    say "firewalld: $1 added to zone $z."
+  done
+  [ "$bad" -eq 0 ]
+}
+fwd_every_zone_cmd() {   # fwd_every_zone_cmd PORT/PROTO - the one line an administrator types to add it to every active zone, runtime and saved
+  printf '%s' "for z in \$(sudo firewall-cmd --get-active-zones | grep -v '^[[:space:]]' | awk '{print \$1}'); do sudo firewall-cmd --zone=\"\$z\" --add-port=$1 && sudo firewall-cmd --permanent --zone=\"\$z\" --add-port=$1; done"
+}
+fw_open() {   # fw_open PORT WHAT
+  local port="$1" what="$2" kind rec z kz="" added
+  kind="$(fw_kind)"
+  rec="$(fw_recorded "$port/tcp")"
+  case "$kind" in
+    ufw)
+      if [ "$fw_keep" -eq 1 ] && printf '%s\n' "$rec" | grep -qxF '(ufw)' && added="$(sudo ufw show added 2>/dev/null)" \
+         && ! printf '%s\n' "$added" | grep -qxF "ufw allow $port/tcp"; then
+        say "ufw has no rule letting every address reach $what on TCP $port: it was narrowed after this product added it, and is kept so (none added)."
+        say "  To let every address in again, in a terminal: sudo ufw allow $port/tcp"
+        return 0
+      fi
+      if sudo ufw status 2>/dev/null | grep -q '^Status: active'; then say "ufw is active: opening TCP $port for $what (sudo)."
+      else say "ufw is installed but not active: TCP $port for $what goes into its rules, so turning it on later does not shut it out (sudo)."; fi
+      if sudo ufw allow "$port/tcp"; then
+        fw_record_add "$port/tcp" "(ufw)" || warn "could not write $fw_rec: the uninstaller will not know that ufw holds the rule for $port/tcp"
+      else
+        fw_failed "$what" "sudo ufw allow $port/tcp"   # S.292, S.299
+      fi ;;
+    firewalld)
+      for z in $rec; do if fwd_zone_ok "$z"; then kz="$kz $z"; fi; done
+      if [ "$fw_keep" -eq 1 ] && [ -n "$kz" ]; then
+        for z in $kz; do
+          if fwd_zone_allows "$z" "$port/tcp"; then say "firewalld zone $z still admits TCP $port for $what, as before."
+          else say "firewalld zone $z no longer admits TCP $port for $what (closed after this product opened it): left closed."; fi
+        done
+        return 0
+      fi
+      if fwd_up; then say "firewalld is running: opening TCP $port for $what in every active zone (sudo)."
+      else say "firewalld is installed but not running: TCP $port for $what goes into its saved configuration, so starting it later does not shut it out (sudo)."; fi
+      if ! fwd_allow_zones "$port/tcp"; then
+        if fwd_up; then fw_failed "$what" "$(fwd_every_zone_cmd "$port/tcp")"   # S.292, S.299
+        else fw_failed "$what" "sudo firewall-offline-cmd --add-port=$port/tcp"; fi
+      fi ;;
+    *)
+      warn "$what is open on port $port; if a firewall runs on this computer, allow TCP $port" ;;
+  esac
+  return 0
+}
+# FW-ZONES-END
 # 22 Nov 26  S.299: SD Core for Windows' firewall warning.  Solo's remote.api never runs sudo, so here the line to type is the terminal's.
 fw_warns=()
 fw_failed() {   # fw_failed WHAT SHELL_COMMAND
@@ -1726,6 +1831,14 @@ fw_failed() {   # fw_failed WHAT SHELL_COMMAND
   if [ "$1" = ssh ]; then name="SD CORE SOLO OVER SSH"; verb="remote.ssh"; fi
   fw_warns+=("WARNING: NO FIREWALL RULE LETS OTHER COMPUTERS REACH $name. To allow it, in a terminal as an administrator:"$'\n\n'"    $2"$'\n\n'"or \"$verb local\" for this computer only.")
 }
+# 03 Dec 26  S.333: the record of the rules this product added stays with kept data (deletesdsolo.sh's keep_prune), as the rules do; the new tree made over
+#            kept data takes it back, whether the data is reloaded or not, so the uninstaller still knows them.  An upgrade or a reload keeps the narrowing.
+# FW-KEEP-BEGIN
+if [ -n "${kept_aside:-}" ] && [ -f "$kept_aside/fw-zones" ] && [ ! -L "$kept_aside/fw-zones" ] && [ ! -e "$fw_rec" ]; then
+  cp "$kept_aside/fw-zones" "$fw_rec" && chmod 600 "$fw_rec" || warn "could not copy $kept_aside/fw-zones into $HOME_DIR: the uninstaller will not know the firewall rules it names"
+fi
+if [ "$upgrade" -eq 1 ] || [ -n "${reload_dir:-}" ]; then fw_keep=1; fi
+# FW-KEEP-END
 [ "$ssh" = "open" ] && fw_open "$ssh_port" "ssh"
 [ "$api" = "open" ] && fw_open "$api_port" "the API"
 

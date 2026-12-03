@@ -1,6 +1,22 @@
 After LS2.0-0 - in progress
 ---------------------------
 
+3 Dec 26  AN OPEN DOOR'S FIREWALL RULE COVERS EVERY NETWORK; YOU MAY CLOSE SOME AGAIN.
+
+             What        - When the installer opens the API (4249) or ssh (4251) to other computers, firewalld gets
+                           the port in every active zone, not only the default zone, and a ufw or firewalld that is
+                           installed but not turned on gets it in its saved rules.  The zones and the ufw rule it
+                           added are listed in ~/SDCoreSolo/fw-zones, kept with your data, so the uninstaller
+                           removes exactly those.  A zone you close by hand, or a ufw rule you narrow to some
+                           addresses, stays so through an upgrade and a reload of kept data.  The command
+                           remote.api open / remote.ssh open prints now names every zone, and finds ufw in
+                           /usr/sbin.  Message 11189 is gone.
+             Why         - Remote workers reach Solo whichever network the computer is on, as on the other three
+                           versions (owner, 3 Dec 2026: "Every zone, as Windows").
+             Does NOT    - Run sudo from inside SD: remote.api and remote.ssh still print the command.  Add a
+                           firewall where there is none, or remove a rule Solo did not add.  Not yet measured on a
+                           real firewalld or ufw machine.
+
 3 Dec 26  BPLINT.PY READS AN SD BASIC PROGRAM FOR KNOWN MISTAKES BEFORE IT IS COMPILED.
 
              What        - gplbld/bplint.py <file> reports a doubled quote in a string, a statement word the compiler

@@ -43,7 +43,7 @@ if [ "${1:-}" = "--selftest" ]; then
   mutant unknown-noted        r 's/  if \[ "\$a" = unknown \] || \[ "\$s" = unknown \]; then/  if false; then/'
   mutant noted-on-delete      r 's/^if \[ "\${data:-}" = "keep" \]; then note_doors "\$UNITDIR" "\$H"; fi/note_doors "$UNITDIR" "$H"/'
   mutant note-not-kept        r 's/"\$d"\/start.default "\$d"\/doors.saved; do/"$d"\/start.default; do/'
-  mutant kept-tree-refuses    i 's/      audit|audit.\*|start.default|doors.saved) {/      audit|audit.*|start.default) {/'
+  mutant kept-tree-refuses    i 's/      audit|audit.\*|start.default|doors.saved|fw-zones) {/      audit|audit.*|start.default|fw-zones) {/'   # 3 Dec 26: the line names fw-zones too (S.333)
   mutant option-overridden    i 's/  if \[ -z "\$api" \] \&\& \[ -n "\$kd" \]; then api=/  if [ -n "$kd" ]; then api=/'
   mutant declined-reload-used i 's/^if \[ "\$kept_tree" -eq 1 \] \&\& \[ "\$reload_ans" = "yes" \] \&\& \[ -f "\$HOME_DIR\/doors.saved" \]/if [ "$kept_tree" -eq 1 ] \&\& [ -f "$HOME_DIR\/doors.saved" ]/'
   mutant bad-value-taken      i 's/grep -E "\^\$2=(off|local|open)\\\$"/grep -E "^$2="/'
@@ -99,7 +99,7 @@ l_note="$(grep -n '^if \[ "\${data:-}" = "keep" \]; then note_doors "\$UNITDIR" 
 l_units="$(grep -n '^remove_units_step "\$H" "\$UNITDIR"' "$REMOVER" | cut -d: -f1)"
 row "T1 the remover notes the doors only with --keep-data and BEFORE the units are removed" "$([ -n "$l_note" ] && [ -n "$l_units" ] && [ "$l_note" -lt "$l_units" ] && echo 0 || echo 1)" "note $l_note, units $l_units"
 row "T2 keep_prune keeps doors.saved (a regular file) and is_kept_tree accepts it" \
-  "$(grep -qF '"$d"/start.default "$d"/doors.saved; do' "$REMOVER" && grep -qF 'audit|audit.*|start.default|doors.saved) {' "$INSTALLER" && echo 0 || echo 1)"
+  "$(grep -qF '"$d"/start.default "$d"/doors.saved; do' "$REMOVER" && grep -qF 'audit|audit.*|start.default|doors.saved|fw-zones) {' "$INSTALLER" && echo 0 || echo 1)"
 l_cf="$(grep -n '^  \[ -n "\$api" \] || api="\$cf_api"' "$INSTALLER" | head -1 | cut -d: -f1)"
 l_kept="$(grep -n '^# DOORS-KEPT-BEGIN$' "$INSTALLER" | cut -d: -f1)"
 l_ask="$(grep -n '^# ACCESS-ASK-BEGIN$' "$INSTALLER" | cut -d: -f1)"

@@ -425,24 +425,33 @@ esac
 
 linger_state() { loginctl show-user "$USER" -p Linger --value 2>/dev/null || echo unknown; }
 
+# LSOLO 32 (4 Oct 2026): "open" behind a running firewall reaches nobody until the port is allowed - measured on the Fedora VM, where it timed out at
+# firewalld.  No sudo here (see the header), so the one command is printed, as for linger.  "Running" is asked of systemd, not of "firewall-cmd --state",
+# which polkit refuses an ordinary user (Fedora 44).
+# 03 Dec 26  S.333 (owner, 3 Dec 2026: "Every zone, as Windows"; SD Core 0adf0461) and the network audit's D7: one function for both doors (it was two
+#            copies).  With firewalld the line names EVERY ACTIVE zone, runtime and saved, as SD Core's remote.ssh on / remote.api on and Solo's installer
+#            add it; the ufw hint looks for /usr/sbin/ufw too, as the installer does since 22 Nov (an ordinary user's PATH on Debian has no /usr/sbin, so
+#            the hint was never printed there).  Still no sudo: Solo's verbs run none, so the line is printed for an administrator to type.
+#            test-install-solofwzones.sh runs it.
+# FW-HINT-BEGIN
+fw_hint() {   # fw_hint PORT - the line to type so that other computers reach PORT, when a firewall may stop them
+  local p="$1"
+  if command -v firewall-cmd >/dev/null 2>&1 && systemctl is-active --quiet firewalld 2>/dev/null; then
+    echo "firewalld is running: allow TCP $p in every active zone or nothing outside this computer reaches it:"
+    echo "    for z in \$(sudo firewall-cmd --get-active-zones | grep -v '^[[:space:]]' | awk '{print \$1}'); do sudo firewall-cmd --zone=\"\$z\" --add-port=$p/tcp && sudo firewall-cmd --permanent --zone=\"\$z\" --add-port=$p/tcp; done"
+  elif command -v ufw >/dev/null 2>&1 || [ -x /usr/sbin/ufw ]; then
+    echo "if ufw is active, allow TCP $p or nothing outside this computer reaches it:"
+    echo "    sudo ufw allow $p/tcp"
+  fi
+}
+# FW-HINT-END
+
 if [ "$cmd" = "ssh" ]; then
   [ "$#" -eq 2 ] || refuse "usage: bash $0 ssh HOME_DIR off|local|open [--print]"
   ssh_check_tree "$1"
   case "$2" in off|local|open) ;; *) refuse "the ssh mode must be off, local or open (got '$2')" ;; esac
   ssh_apply "$1" "$2"
-  # LSOLO 32 (4 Oct 2026): "open" behind a running firewall reaches nobody until the port is
-  # allowed - measured on the Fedora VM, where it timed out at firewalld.  No sudo here (see the
-  # header), so the one command is printed, as for linger.
-  if [ "$2" = "open" ]; then
-    # systemd, not "firewall-cmd --state", which polkit refuses an ordinary user (Fedora 44).
-    if command -v firewall-cmd >/dev/null 2>&1 && systemctl is-active --quiet firewalld 2>/dev/null; then
-      echo "firewalld is running: allow TCP $(ssh_port) or nothing outside this computer reaches it:"
-      echo "    sudo firewall-cmd --permanent --add-port=$(ssh_port)/tcp && sudo firewall-cmd --reload"
-    elif command -v ufw >/dev/null 2>&1; then
-      echo "if ufw is active, allow TCP $(ssh_port) or nothing outside this computer reaches it:"
-      echo "    sudo ufw allow $(ssh_port)/tcp"
-    fi
-  fi
+  if [ "$2" = "open" ]; then fw_hint "$(ssh_port)"; fi
   echo "SOLO SSH LISTENER $2"
   exit 0
 fi
@@ -453,15 +462,7 @@ if [ "$cmd" = "api" ]; then
   case "$2" in off|local|open) ;; *) refuse "the api mode must be off, local or open (got '$2')" ;; esac
   api_apply "$1" "$2"
   # "open" behind a running firewall reaches nobody until the port is allowed: no sudo here, so the one command is printed, as for ssh
-  if [ "$2" = "open" ]; then
-    if command -v firewall-cmd >/dev/null 2>&1 && systemctl is-active --quiet firewalld 2>/dev/null; then
-      echo "firewalld is running: allow TCP $(api_port) or nothing outside this computer reaches it:"
-      echo "    sudo firewall-cmd --permanent --add-port=$(api_port)/tcp && sudo firewall-cmd --reload"
-    elif command -v ufw >/dev/null 2>&1; then
-      echo "if ufw is active, allow TCP $(api_port) or nothing outside this computer reaches it:"
-      echo "    sudo ufw allow $(api_port)/tcp"
-    fi
-  fi
+  if [ "$2" = "open" ]; then fw_hint "$(api_port)"; fi
   echo "SOLO API LISTENER $2"
   exit 0
 fi

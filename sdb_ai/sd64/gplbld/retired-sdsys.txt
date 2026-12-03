@@ -378,3 +378,7 @@ messages/11987
 # once the step went.  Their numbers are never reused (test-msgreserved-units.py RETIRED).
 messages/11810
 messages/11813
+#
+# After LS2.0-0, 3 Dec 26 (S.338, carried from SD Core 0f2786a9): "not available now", whose only citer was SD Core's test app tool_tktest
+# (gone from SD Core's installed system; Solo never had it).  Printed by nothing in Solo.  Its number is never reused (test-msgreserved-units.py RETIRED).
+messages/11189

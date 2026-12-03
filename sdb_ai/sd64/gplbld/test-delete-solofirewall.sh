@@ -9,6 +9,9 @@
 # THE BLOCK.  deletesdsolo.sh keeps it between "# SOLO-FIREWALL-BEGIN" and "# SOLO-FIREWALL-END".  This runs it under `set -uo pipefail` (the remover's options)
 # with `sudo` a function, `ufw`, `firewall-cmd` and `systemctl` stubs that log their arguments and answer from the case, and judges the LOG of what was asked and
 # what was said.  It cannot say a real firewall changed: that is a real-install row, NOT run for this change.
+# 3 Dec 26 (S.333, S.336): ufw's rules are read with "ufw show added" (an inactive ufw lists nothing under "ufw status"), and only "ufw allow PORT/tcp", the
+# rule for every address, is removed (F6: one narrowed by address is not).  These rows run with no fw-zones record, the firewalld form of an install before
+# 3 Dec 26 (the default zone); the record's zones are test-install-solofwzones.sh's.
 #
 # --selftest breaks the remover in the ways listed at the end and requires the rows to notice each one.
 set -uo pipefail
@@ -39,7 +42,9 @@ if [ "${1:-}" = "--selftest" ]; then
   mutant delete-only-warns  's/      elif sudo -n ufw delete allow "\$p\/tcp" >\/dev\/null 2>\&1; then/      elif false; then/'
   mutant touches-4243       's/    for p in 4249 4251; do/    for p in 4249 4251 4243; do/'
   mutant always-keep        's/^if \[ "\$data" = "keep" \]; then solo_firewall keep; else solo_firewall delete; fi$/solo_firewall keep/'
-  mutant firewalld-ignored  's/      elif sudo -n firewall-cmd -q --permanent --remove-port=/      elif false \&\& sudo -n firewall-cmd -q --permanent --remove-port=/'
+  mutant ufw-status-read    's/ufw_added="\$(sudo -n ufw show added /ufw_added="$(sudo -n ufw status /'
+  mutant narrowed-removed   's/grep -qxF "ufw allow \$p\/tcp" || continue/grep -qF "$p" || continue/'
+  mutant firewalld-ignored 's/      elif sudo -n firewall-cmd -q --permanent --remove-port=/      elif false \&\& sudo -n firewall-cmd -q --permanent --remove-port=/'
   echo "selftest: $caught caught, $missed missed"
   [ "$missed" -eq 0 ]
   exit $?
@@ -54,7 +59,7 @@ mkdir -p "$T/bin"
 for c in ufw firewall-cmd systemctl; do
   printf '%s\n' '#!/bin/bash' "echo \"$c \$*\" >> \"\$LOG\"" \
     "case \"$c \$*\" in" \
-    '  "ufw status") printf "%s\n" "$UFW_STATUS"; exit 0 ;;' \
+    '  "ufw show added") printf "%s\n" "$UFW_STATUS"; exit 0 ;;' \
     '  "ufw delete allow"*) exit "${UFW_DEL_RC:-0}" ;;' \
     '  "firewall-cmd --permanent --list-ports") printf "%s\n" "$FWD_PORTS"; exit 0 ;;' \
     '  "systemctl is-active --quiet firewalld") exit "${FWD_ACTIVE:-1}" ;;' \
@@ -74,11 +79,11 @@ run() {   # run MODE UFW_STATUS FWD_ACTIVE FWD_PORTS -> said lines, then LOG: ..
   echo "LOG: $(tr '\n' ';' < "$log")"
 }
 has() { printf '%s\n' "$1" | grep -qF -- "$2"; }
-U='Status: active
-4249/tcp                   ALLOW       Anywhere
-4251/tcp                   ALLOW       Anywhere
-4243/tcp                   ALLOW       Anywhere
-22/tcp                     ALLOW       Anywhere'
+U="Added user rules (see 'ufw status' for running firewall):
+ufw allow 4249/tcp
+ufw allow 4251/tcp
+ufw allow 4243/tcp
+ufw allow 22/tcp"
 
 out="$(run delete "$U" 1 "")"
 row "F1 delete: ufw's rules for 4249 and 4251 are removed and said; 4243 is named and left; port 22 is never asked about" \
@@ -86,13 +91,18 @@ row "F1 delete: ufw's rules for 4249 and 4251 are removed and said; 4243 is name
 out="$(run keep "$U" 1 "")"
 row "F2 keep: nothing is removed, and each kept rule is said" \
   "$(! has "$out" "ufw delete" && has "$out" "TCP 4249, this product's API port, is kept with your data" && has "$out" "TCP 4251, this product's ssh port, is kept" && echo 0 || echo 1)" "$out"
-out="$(run delete "Status: active" 1 "")"
+out="$(run delete "Added user rules (see 'ufw status' for running firewall):" 1 "")"
 row "F3 NULL CASE: no rule for Solo's ports: nothing is removed and nothing is said about them" "$(! has "$out" "ufw delete" && ! has "$out" "4249" && echo 0 || echo 1)" "$out"
 out="$(run delete "" 0 "4249/tcp 4251/tcp 1025-65535/tcp")"
 row "F4 delete, firewalld: the exact 4249/tcp and 4251/tcp entries are removed and firewalld reloaded; the 1025-65535 range is not touched" \
   "$(has "$out" "firewall-cmd -q --permanent --remove-port=4249/tcp" && has "$out" "firewall-cmd -q --permanent --remove-port=4251/tcp" && has "$out" "firewall-cmd -q --reload" && ! has "$out" "remove-port=1025" && echo 0 || echo 1)" "$out"
 out="$(run keep "" 0 "4249/tcp")"
 row "F5 keep, firewalld: nothing is removed, and it is said" "$(! has "$out" "remove-port" && has "$out" "firewalld: TCP 4249, this product's API port, is kept" && echo 0 || echo 1)" "$out"
+out="$(run delete "Added user rules (see 'ufw status' for running firewall):
+ufw allow from 10.1.0.0/16 to any port 4249 proto tcp
+ufw allow 4251/tcp" 1 "")"
+row "F6 delete: the rule for every address is removed; a rule the administrator narrowed by address (ufw allow from NET to any port 4249) is not touched" \
+  "$(has "$out" "ufw delete allow 4251/tcp" && ! has "$out" "delete allow 4249" && ! has "$out" "delete allow from" && echo 0 || echo 1)" "$out"
 l_call="$(grep -n '^if \[ "\$data" = "keep" \]; then solo_firewall keep; else solo_firewall delete; fi$' "$REMOVER" | cut -d: -f1)"
 row "T1 the remover calls it with keep when the data is kept and delete otherwise" "$([ -n "$l_call" ] && echo 0 || echo 1)"
 
