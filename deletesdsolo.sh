@@ -439,13 +439,13 @@ solo_firewall() {   # solo_firewall keep|delete
   # 22 Nov 26: or /usr/sbin/ufw - an ordinary user's PATH on Debian has no /usr/sbin, so `command -v ufw` found nothing and this whole step was skipped
   # (seen on the VM).  sudo finds ufw through its own secure_path.
   if command -v ufw >/dev/null 2>&1 || [ -x /usr/sbin/ufw ]; then
-    ufw_added="$(sudo -n ufw show added 2>/dev/null || true)"
+    ufw_added="$(sudo ufw show added 2>/dev/null || true)"
     for p in 4249 4251; do
       what="$( [ "$p" = 4249 ] && echo API || echo ssh )"
       printf '%s\n' "$ufw_added" | grep -qxF "ufw allow $p/tcp" || continue
       if [ "$mode" = keep ]; then
         say "ufw: the rule for TCP $p, this product's $what port, is kept with your data (an uninstall that deletes the data removes it)"
-      elif sudo -n ufw delete allow "$p/tcp" >/dev/null 2>&1; then
+      elif sudo ufw delete allow "$p/tcp" >/dev/null 2>&1; then
         say "ufw: removed 'allow $p/tcp' ($what)"
       else
         warn "ufw still allows TCP $p, this product's $what port; remove it with 'sudo ufw delete allow $p/tcp'"
@@ -464,19 +464,19 @@ solo_firewall() {   # solo_firewall keep|delete
     command -v firewall-cmd >/dev/null 2>&1 || command -v firewall-offline-cmd >/dev/null 2>&1 || { warn "fw-zones names firewalld zones for TCP $p but firewalld is not installed: nothing removed"; continue; }
     for z in $zones; do
       if [ "$fwd_live" -eq 1 ]; then
-        sudo -n firewall-cmd --permanent --zone="$z" --list-ports 2>/dev/null | tr ' ' '\n' | grep -qx -- "$p/tcp" \
+        sudo firewall-cmd --permanent --zone="$z" --list-ports 2>/dev/null | tr ' ' '\n' | grep -qx -- "$p/tcp" \
           || { say "firewalld zone $z no longer allows TCP $p ($what): closed by hand, left so."; continue; }
       else
-        sudo -n firewall-offline-cmd --zone="$z" --list-ports 2>/dev/null | tr ' ' '\n' | grep -qx -- "$p/tcp" \
+        sudo firewall-offline-cmd --zone="$z" --list-ports 2>/dev/null | tr ' ' '\n' | grep -qx -- "$p/tcp" \
           || { say "firewalld zone $z no longer allows TCP $p ($what): closed by hand, left so."; continue; }
       fi
       if [ "$mode" = keep ]; then
         say "firewalld: TCP $p, this product's $what port, is kept in zone $z with your data (an uninstall that deletes the data removes it)"
       elif [ "$fwd_live" -eq 1 ]; then
-        sudo -n firewall-cmd -q --zone="$z" --remove-port="$p/tcp" 2>/dev/null || true   # the runtime set: it may not hold it, which is not a failure
-        if sudo -n firewall-cmd -q --permanent --zone="$z" --remove-port="$p/tcp" 2>/dev/null; then say "firewalld: removed TCP $p ($what) from zone $z"
+        sudo firewall-cmd -q --zone="$z" --remove-port="$p/tcp" 2>/dev/null || true   # the runtime set: it may not hold it, which is not a failure
+        if sudo firewall-cmd -q --permanent --zone="$z" --remove-port="$p/tcp" 2>/dev/null; then say "firewalld: removed TCP $p ($what) from zone $z"
         else warn "firewalld zone $z still allows TCP $p, this product's $what port; remove it with 'sudo firewall-cmd --zone=$z --remove-port=$p/tcp && sudo firewall-cmd --permanent --zone=$z --remove-port=$p/tcp'"; fi
-      elif sudo -n firewall-offline-cmd --zone="$z" --remove-port="$p/tcp" >/dev/null 2>&1; then
+      elif sudo firewall-offline-cmd --zone="$z" --remove-port="$p/tcp" >/dev/null 2>&1; then
         say "firewalld (not running): removed TCP $p ($what) from zone $z's saved configuration"
       else
         warn "firewalld zone $z still allows TCP $p, this product's $what port; remove it with 'sudo firewall-offline-cmd --zone=$z --remove-port=$p/tcp'"
@@ -489,15 +489,29 @@ solo_firewall() {   # solo_firewall keep|delete
       what="$( [ "$p" = 4249 ] && echo API || echo ssh )"
       printf '%s\n' "${fw_rec_text:-}" | awk -v p="$p/tcp" '$1 == p && NF == 2 && $2 != "(ufw)" { f = 1 } END { exit !f }' && continue
       # the exact entry: Fedora Workstation's own 1025-65535/tcp would answer --query-port too
-      sudo -n firewall-cmd --permanent --list-ports 2>/dev/null | tr ' ' '\n' | grep -qx -- "$p/tcp" || continue
+      sudo firewall-cmd --permanent --list-ports 2>/dev/null | tr ' ' '\n' | grep -qx -- "$p/tcp" || continue
       if [ "$mode" = keep ]; then
         say "firewalld: TCP $p, this product's $what port, is kept with your data (an uninstall that deletes the data removes it)"
-      elif sudo -n firewall-cmd -q --permanent --remove-port="$p/tcp" 2>/dev/null && sudo -n firewall-cmd -q --reload 2>/dev/null; then
+      elif sudo firewall-cmd -q --permanent --remove-port="$p/tcp" 2>/dev/null && sudo firewall-cmd -q --reload 2>/dev/null; then
         say "firewalld: removed TCP $p ($what)"
       else
         warn "firewalld still allows TCP $p, this product's $what port; remove it with 'sudo firewall-cmd --permanent --remove-port=$p/tcp && sudo firewall-cmd --reload'"
       fi
     done
+  fi
+  # 3 Dec 26 S.336 (owner, 3 Dec 2026: "follow core where possible"): the remote-access helper's sudoers rule for this user, and root's helper itself when no
+  #   other user's Solo still has a rule for it, go with the data (deletesdcore.sh removes SD Core's sudoers drop-in and sd-elevate); with --keep-data they
+  #   stay, as the rules do ("all settings should be kept on all four versions when keep is chosen").  test-delete-solofirewall.sh runs it.
+  local rule="/etc/sudoers.d/sd-solo-$(id -un)" helper=/usr/local/sbin/sd-solo-fw
+  if sudo test -e "$rule" 2>/dev/null; then
+    if [ "$mode" = keep ]; then
+      say "remote access: $rule and $helper are kept with your data (an uninstall that deletes the data removes them)"
+    elif sudo rm -f "$rule" && ! sudo test -e "$rule"; then
+      say "remote access: removed $rule"
+      if ! sudo sh -c 'ls /etc/sudoers.d/sd-solo-* >/dev/null 2>&1'; then sudo rm -f "$helper" && say "remote access: removed $helper (no other Solo uses it)"; fi
+    else
+      warn "$rule was NOT removed; remove it as an administrator: sudo rm $rule"
+    fi
   fi
 }
 # SOLO-FIREWALL-END

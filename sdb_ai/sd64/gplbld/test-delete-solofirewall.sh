@@ -39,12 +39,13 @@ if [ "${1:-}" = "--selftest" ]; then
   bash "$THIS" > "$T/real.out" 2>&1 || { echo "  [FAIL] the real remover does not pass:"; tail -8 "$T/real.out"; exit 1; }
   echo "  [ok] the real remover passes"
   mutant keep-removes       's/      if \[ "\$mode" = keep \]; then/      if false; then/'
-  mutant delete-only-warns  's/      elif sudo -n ufw delete allow "\$p\/tcp" >\/dev\/null 2>\&1; then/      elif false; then/'
+  mutant delete-only-warns  's/      elif sudo ufw delete allow "\$p\/tcp" >\/dev\/null 2>\&1; then/      elif false; then/'
   mutant touches-4243       's/    for p in 4249 4251; do/    for p in 4249 4251 4243; do/'
   mutant always-keep        's/^if \[ "\$data" = "keep" \]; then solo_firewall keep; else solo_firewall delete; fi$/solo_firewall keep/'
-  mutant ufw-status-read    's/ufw_added="\$(sudo -n ufw show added /ufw_added="$(sudo -n ufw status /'
+  mutant ufw-status-read    's/ufw_added="\$(sudo ufw show added /ufw_added="$(sudo ufw status /'
   mutant narrowed-removed   's/grep -qxF "ufw allow \$p\/tcp" || continue/grep -qF "$p" || continue/'
-  mutant firewalld-ignored 's/      elif sudo -n firewall-cmd -q --permanent --remove-port=/      elif false \&\& sudo -n firewall-cmd -q --permanent --remove-port=/'
+  mutant firewalld-ignored 's/      elif sudo firewall-cmd -q --permanent --remove-port=/      elif false \&\& sudo firewall-cmd -q --permanent --remove-port=/'
+  mutant sudo-n-again       's/      elif sudo ufw delete allow /      elif sudo -n ufw delete allow /'   # S.336 (c): Core's sudo, not sudo -n
   echo "selftest: $caught caught, $missed missed"
   [ "$missed" -eq 0 ]
   exit $?
@@ -105,6 +106,10 @@ row "F6 delete: the rule for every address is removed; a rule the administrator 
   "$(has "$out" "ufw delete allow 4251/tcp" && ! has "$out" "delete allow 4249" && ! has "$out" "delete allow from" && echo 0 || echo 1)" "$out"
 l_call="$(grep -n '^if \[ "\$data" = "keep" \]; then solo_firewall keep; else solo_firewall delete; fi$' "$REMOVER" | cut -d: -f1)"
 row "T1 the remover calls it with keep when the data is kept and delete otherwise" "$([ -n "$l_call" ] && echo 0 || echo 1)"
+# 3 Dec 26 S.336 (c) (owner: "follow core where possible"): Core's uninstaller runs sudo, so this block does too - never sudo -n, which refused silently
+#   where sudo wanted a password; and the remote-access helper's rule goes at delete and is kept at keep.
+row "T2 S.336: no 'sudo -n' in the block (Core's sudo); the helper's sudoers rule and helper are removed only at delete, said kept at keep" \
+  "$(! grep -q 'sudo -n' "$T/block.sh" && grep -q 'elif sudo rm -f "\$rule"' "$T/block.sh" && grep -q 'are kept with your data (an uninstall that deletes the data removes them)' "$T/block.sh" && echo 0 || echo 1)" "$(grep -n 'sudo -n' "$T/block.sh" | head -3)"
 
 echo
 echo "test-delete-solofirewall: $passed passed, $failed failed"

@@ -446,12 +446,47 @@ fw_hint() {   # fw_hint PORT - the line to type so that other computers reach PO
 }
 # FW-HINT-END
 
+# 3 Dec 26 dm  S.336 (owner, 3 Dec 2026: "assume the user has [sudo] capability ... follow core where possible"; "A helper, like Core's"): when the
+#              install was answered with remote access it put root's helper /usr/local/sbin/sd-solo-fw (gplbld/solo-fw.sh) and a sudoers rule that lets this
+#              user run exactly "open|close|show api|ssh".  Then open lets the port through the firewall (every active firewalld zone, or ufw) as SD Core's
+#              remote.api on does, and local / off take it out again, as SD Core's local / off do.  The helper writes nothing of the user's: what it ADDED
+#              or REMOVED is recorded here, as the user, in <home>/fw-zones (the record the installer and deletesdsolo.sh keep).  With no helper (an install
+#              without remote access) open prints the line to type, as before.  sudo -n: never a password prompt from inside SD.
+# FW-DOOR-BEGIN
+FW_HELPER="${SD_SOLO_FW:-/usr/local/sbin/sd-solo-fw}"
+fw_door() {   # fw_door open|close api|ssh HOME_DIR -> 0 the helper ran and said DONE; 1 no helper (or sudo refused it); 2 the helper failed
+  local act="$1" door="$2" rec="$3/fw-zones" out line p w
+  [ -x "$FW_HELPER" ] || return 1
+  out="$(sudo -n "$FW_HELPER" "$act" "$door" 2>/dev/null)" || true
+  [ -n "$out" ] || return 1
+  if [ ! -f "$rec" ] && printf '%s\n' "$out" | grep -q '^ADDED '; then
+    printf '%s\n' '# The firewall rules SD Core Solo added (installsdsolo.sh, remote.api, remote.ssh): "PORT/PROTO ZONE" a firewalld zone, "PORT/PROTO (ufw)" ufw.  deletesdsolo.sh removes exactly these.' > "$rec" && chmod 600 "$rec"
+  fi
+  while IFS= read -r line; do
+    case "$line" in
+      "ADDED "*|"REMOVED "*|"HAS "*) echo "firewall       : ${line,,}" ;;
+      NONE) echo "firewall       : none installed (ufw or firewalld): nothing to let through" ;;
+    esac
+    set -- $line
+    p="${2:-}"; w="${3:-}"
+    case "$line" in
+      "ADDED "*) { [ -f "$rec" ] && [ ! -L "$rec" ] && ! grep -qxF -- "$p $w" "$rec"; } && printf '%s %s\n' "$p" "$w" >> "$rec" ;;
+      "REMOVED "*) if [ -f "$rec" ] && [ ! -L "$rec" ]; then grep -vxF -- "$p $w" "$rec" > "$rec.new" && mv -f "$rec.new" "$rec"; chmod 600 "$rec"; fi ;;
+    esac
+  done <<< "$out"
+  printf '%s\n' "$out" | tail -1 | grep -q '^SD-SOLO-FW DONE$' && return 0
+  echo "firewall       : the helper could not change it ($(printf '%s\n' "$out" | tail -1))"
+  return 2
+}
+# FW-DOOR-END
+
 if [ "$cmd" = "ssh" ]; then
   [ "$#" -eq 2 ] || refuse "usage: bash $0 ssh HOME_DIR off|local|open [--print]"
   ssh_check_tree "$1"
   case "$2" in off|local|open) ;; *) refuse "the ssh mode must be off, local or open (got '$2')" ;; esac
   ssh_apply "$1" "$2"
-  if [ "$2" = "open" ]; then fw_hint "$(ssh_port)"; fi
+  if [ "$2" = "open" ]; then fw_door open ssh "$1"; [ $? -eq 1 ] && fw_hint "$(ssh_port)"
+  else fw_door close ssh "$1" || true; fi
   echo "SOLO SSH LISTENER $2"
   exit 0
 fi
@@ -461,8 +496,9 @@ if [ "$cmd" = "api" ]; then
   ssh_check_tree "$1"
   case "$2" in off|local|open) ;; *) refuse "the api mode must be off, local or open (got '$2')" ;; esac
   api_apply "$1" "$2"
-  # "open" behind a running firewall reaches nobody until the port is allowed: no sudo here, so the one command is printed, as for ssh
-  if [ "$2" = "open" ]; then fw_hint "$(api_port)"; fi
+  # "open" behind a running firewall reaches nobody until the port is allowed: through the helper when the install put it (S.336), else the line is printed
+  if [ "$2" = "open" ]; then fw_door open api "$1"; [ $? -eq 1 ] && fw_hint "$(api_port)"
+  else fw_door close api "$1" || true; fi
   echo "SOLO API LISTENER $2"
   exit 0
 fi

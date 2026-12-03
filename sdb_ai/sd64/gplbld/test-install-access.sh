@@ -21,6 +21,8 @@
 #   A1  the API menu: three options; Enter and 1 are off, 2 local, 3 open
 #   A2  not interactive -> off; an --api given on the command line is kept and nothing is asked
 #   M   any other answer is asked again (4, a word, 0, maybe) and the next answer counts; input that ends takes the tightest
+#   R   (3 Dec 26, S.336) without remote access the menus offer two answers; an open door given counts as remote access
+#   RS  (3 Dec 26, S.336) REMOTE-SUDO: the sudo warning and the question; Enter is without remote access
 #   Q   ssh is asked before the API, as Core asks them; no (y/N) access question and no off/local/open prompt is left in the installer
 #   K   (owner, 29 Nov 2026: "remove it from solo to match core") no question anywhere in the installer asks for an ssh key
 #       (no "read -p" naming a key) and no code line uses ssh_key: a key is added after the install with tools/solo-ssh.sh
@@ -56,6 +58,7 @@ if [ "${1:-}" = "--selftest" ]; then
   mutant api-enter-local       "$A s/\"\"|1) api=\"off\"; break ;;/\"\"|1) api=\"local\"; break ;;/"
   mutant api-3-local           "$A s/3) api=\"open\"; break ;;/3) api=\"local\"; break ;;/"
   mutant bad-answer-taken      "$A s/\*) say \"Please answer 1, 2 or 3.\" ;;/*) api=\"open\"; ssh=\"open\"; break ;;/"
+  mutant three-without-remote  "$A s/^    if \[ \"\$remote_ok\" -eq 1 \]; then$/    if true; then/"   # S.336: without remote access "local and remote" must not be offered
   mutant noninteractive-open   "$A s/^    api=\"off\"$/    api=\"open\"/"
   mutant default-local         "/^# BEGIN ssh_default/,/^# END ssh_default/ s/^  echo off$/  echo local/"
   mutant skip-warning-gone     "$A s/then warn \"\$ssh_off_warn\"; fi/then :; fi/"
@@ -87,12 +90,12 @@ pass=0; fail=0
 row() { if [ "$2" -eq 0 ]; then pass=$((pass+1)); echo "  [PASS] $1"; else fail=$((fail+1)); echo "  [FAIL] $1   <- $3"; fi; }
 
 run() {   # input interactive have-sshd skip-packages given-api given-ssh
-  printf '%s' "$1" | OPTS="$OPTS" FN="$FN" BLK="$BLK" IA="$2" HAVE="$3" SKIP="$4" GA="$5" GS="$6" bash -c '
+  printf '%s' "$1" | OPTS="$OPTS" FN="$FN" BLK="$BLK" IA="$2" HAVE="$3" SKIP="$4" GA="$5" GS="$6" RO="${RO:-1}" bash -c '
       eval "$OPTS"
       say() { echo "SAY: $*"; }; warn() { echo "WARN: $*"; }; refuse() { echo "REFUSED: $*"; exit 3; }
       read() { [ "${2:-}" = -p ] && echo "PROMPT: $3"; builtin read "$@"; }   # read -p prints its prompt only on a terminal
       eval "$FN"
-      interactive=$IA; skip_pkgs=$SKIP; api=$GA; ssh=$GS; api_port=4249; ssh_port=4251; managed=0
+      interactive=$IA; skip_pkgs=$SKIP; api=$GA; ssh=$GS; api_port=4249; ssh_port=4251; managed=0; remote_ok=$RO
       eval "$BLK"
       echo "API=$api SSH=$ssh"' 2>&1
 }
@@ -143,6 +146,28 @@ out=$(run $'4\nyes\n2\n0\nmaybe\n3\n' 1 1 0 "" "")
 out=$(run "" 1 0 0 "" ""); [[ "$out" == *"API=off SSH=off"* ]] || bad="$bad ended-no-sshd"
 out=$(run "" 1 1 0 "" ""); [[ "$out" == *"API=off SSH=off"* ]] || bad="$bad ended-sshd"
 row "M any other answer is asked again; input that ends takes the tightest" "$([ -z "$bad" ] && echo 0 || echo 1)" "wrong for:$bad"
+
+# R (3 Dec 26, S.336; owner: "give them the option of installing without remote access"): without remote access (REMOTE-SUDO answered no) each menu
+#   offers two answers, "local and remote" is not shown and 3 is asked again; a door already open (a kept doors.saved, --api open) is remote access.
+bad=""
+out=$(RO=0 run $'3\n2\n3\n2\n' 1 0 0 "" "")
+[[ "$out" == *"API=local SSH=local"* ]] || bad="$bad result"
+! has "$out" "local and remote" || bad="$bad option3-shown"
+has "$out" "PROMPT: Choose 1 or 2 (Enter for 1): " || bad="$bad prompt"
+[ "$(printf '%s\n' "$out" | grep -c 'Please answer 1 or 2.')" = 2 ] || bad="$bad re-ask"
+out=$(RO=0 run $'1\n' 1 0 0 open ""); [[ "$out" == *"API=open"* ]] && has "$out" "SAY:   3) local and remote ssh access" || bad="$bad open-is-remote"
+row "R without remote access: two options, no 'local and remote', 3 asked again; an open door given counts as remote access" "$([ -z "$bad" ] && echo 0 || echo 1)" "wrong for:$bad"
+
+# RS (3 Dec 26, S.336; owner: "warn them at the beginning of the install that it is required for remote access, give them the option of installing
+#   without remote access"): REMOTE-SUDO says that remote access needs sudo and asks; Enter and n are without; y is with; an open door given is with,
+#   not asked; no terminal is without, not asked.
+RSB=$(awk '/^# REMOTE-SUDO-BEGIN$/,/^# REMOTE-SUDO-END$/' "$INST")
+rs() { printf '%s' "$1" | RSB="$RSB" IA="$2" GA="$3" bash -c 'say() { echo "SAY: $*"; }; ask_yn() { local a; echo "ASK: $1 [$2]"; read -r a || a=""; [ "${a:-$2}" = y ]; }
+  interactive=$IA; api=$GA; ssh=""; eval "$RSB"; echo "RO=$remote_ok"' 2>&1; }
+r1=$(rs $'\n' 1 ""); r2=$(rs $'n\n' 1 ""); r3=$(rs $'y\n' 1 ""); r4=$(rs "" 1 open); r5=$(rs "" 0 "")
+row "RS REMOTE-SUDO: said that remote access needs sudo, Enter and n without, y with; an open door given is with and not asked; no terminal without" \
+  "$([ -n "$RSB" ] && [[ "$r1" == *"RO=0"* && "$r1" == *"needs sudo"* && "$r1" == *"ASK: Install with remote access? [n]"* && "$r2" == *"RO=0"* && "$r3" == *"RO=1"* \
+     && "$r4" == *"RO=1"* && "$r4" != *"ASK:"* && "$r5" == *"RO=0"* && "$r5" != *"ASK:"* ]] && echo 0 || echo 1)" "$r1 | $r2 | $r3 | $r4 | $r5"
 
 out=$(run $'1\n1\n' 1 0 0 "" "")
 first=$(printf '%s\n' "$out" | grep -m1 -E 'SAY: (ssh access|SD API access)')

@@ -1,6 +1,26 @@
 After LS2.0-0 - in progress
 ---------------------------
 
+3 Dec 26  REMOTE ACCESS IS CHOSEN FIRST, AND REMOTE.API / REMOTE.SSH NOW OPEN THE FIREWALL THEMSELVES.
+
+             What        - The installer says first that remote access (SD's ssh or its API from other computers)
+                           needs sudo, and asks "Install with remote access?" (Enter: without; the access menus
+                           then offer their first two answers only).  With remote access it puts root's helper
+                           /usr/local/sbin/sd-solo-fw and /etc/sudoers.d/sd-solo-<you>, which lets you alone run
+                           it for six commands (open, close, show; api, ssh), checked by visudo first.  remote.api
+                           open and remote.ssh open then let the port through ufw or every active firewalld zone,
+                           and local / off take it out, recorded in ~/SDCoreSolo/fw-zones; without the helper they
+                           print the command to type, as before.  The uninstaller runs sudo (not sudo -n), and
+                           removes the helper's rule (and the helper, when no other Solo uses it) with the data.
+             Why         - The owner, 3 Dec 2026: "assume the user has [sudo] capability, warn them at the beginning
+                           of the install that it is required for remote access, give them the option of installing
+                           without remote access, follow core where possible"; the mechanism "A helper, like
+                           Core's" (SD Core's verbs open the firewall through sd-elevate).
+             Does NOT    - Let the helper touch any port but 4249 and 4251, or write anything of yours: what it did
+                           is printed and recorded by Solo as you.  The sudoers rule is a standing permission for
+                           those six commands; an install without remote access adds none and removes one left
+                           earlier.  Not yet seen on an install.
+
 3 Dec 26  DELETING A PROGRAM DELETES ITS COMPILED CODE AND CATALOG ENTRIES TOO.
 
              What        - DELETE of a record in a program file (bp, *.bp, or one with a .out file beside it), and

@@ -697,6 +697,28 @@ ask_yn() {   # ask_yn "question" default(y|n)  -> 0 yes, 1 no ; non-interactive:
   done
 }
 
+# 3 Dec 26 dm  S.336 (owner, 3 Dec 2026: "assume the user has [sudo] capability, warn them at the beginning of the install that it is required for remote
+#              access, give them the option of installing without remote access, follow core where possible").  Said first, before the access menus: remote
+#              access (SD's ssh or its API from other computers) needs sudo, for the firewall and for the helper remote.api / remote.ssh use later (S.336:
+#              /usr/local/sbin/sd-solo-fw and a sudoers rule for this user alone, gplbld/solo-fw.sh).  Enter is without remote access (the tightest, as
+#              every Solo default); then the menus offer "local and remote" only with remote access.  Not asked when the command line, the control file or
+#              kept doors already name an open door (remote access is then what was asked), nor when nothing is left to ask; unattended, without.
+#              test-install-solodoors.sh runs this block with the menus.
+# REMOTE-SUDO-BEGIN
+remote_ok=0
+if [ "${api:-}" = open ] || [ "${ssh:-}" = open ]; then
+  remote_ok=1
+elif [ -z "${api:-}" ] || [ -z "${ssh:-}" ]; then
+  if [ "$interactive" -eq 1 ]; then
+    say
+    say "Remote access - SD's ssh or its API used from other computers - needs sudo: the install lets the ports through the firewall and adds a"
+    say "small helper, with a sudoers rule for $(id -un) alone, that remote.api and remote.ssh use later to open and close those two ports."
+    say "Without remote access SD is used from this computer only, and nothing of this is added."
+    ask_yn "Install with remote access?" n && remote_ok=1
+  fi
+fi
+# REMOTE-SUDO-END
+
 # LSOLO 39 (owner, 6 Oct 2026: "the installer script should offer to reload the saved data and config";
 # "you and windows should handle removal and reinstall the same way"): the install directory holds what
 # deletesdsolo.sh --keep-data left there.  On a terminal the user is asked; the answer can be given as
@@ -881,7 +903,10 @@ fi
 # 30 Nov 26 dm  S.316: WITH AN SSH SERVER INSTALLED, THREE CHOICES TOO, AND ENTER IS "no ssh access" (owner, 30 Nov 2026, approving "add 'no ssh'
 #               to Linux Solo's menu in that case, as the Enter default (the tightest)": "your recommendations are fine").  Solo's own listener
 #               (4251) is not the computer's ssh server: "no ssh access" removes nothing and leaves the server as it is.
+# 3 Dec 26 dm  S.336: "local and remote" is offered only with remote access (REMOTE-SUDO above); a door kept open (doors.saved) is remote access too.
 # ACCESS-ASK-BEGIN
+remote_ok="${remote_ok:-0}"
+if [ "${api:-}" = open ] || [ "${ssh:-}" = open ]; then remote_ok=1; fi
 have_sshd=0; if command -v sshd >/dev/null 2>&1 || [ -x /usr/sbin/sshd ]; then have_sshd=1; fi
 ssh_default="$(ssh_default_choice "" "$have_sshd" "$skip_pkgs")"
 ssh_off_warn="no ssh server program (sshd) here and --skip-packages: Solo's ssh is OFF.  Install the ssh server package, then: bash <tree>/tools/solo-ssh.sh setup <tree> && bash <tree>/tools/solo-service.sh ssh <tree> local"
@@ -890,6 +915,7 @@ if [ -z "$ssh" ]; then
     say
     say "The ssh server is already installed; it is kept."
     say "ssh access to this computer (TCP port $ssh_port):"
+    if [ "$remote_ok" -eq 1 ]; then
     say "  1) no ssh access"
     say "  2) local ssh access only"
     say "  3) local and remote ssh access"
@@ -902,9 +928,22 @@ if [ -z "$ssh" ]; then
         *) say "Please answer 1, 2 or 3." ;;
       esac
     done
+    else
+    say "  1) no ssh access"
+    say "  2) local ssh access only"
+    while :; do
+      read -r -p "Choose 1 or 2 (Enter for 1): " ans_ssh < /dev/tty || ans_ssh=""
+      case "$ans_ssh" in
+        ""|1) ssh="off"; break ;;
+        2) ssh="local"; break ;;
+        *) say "Please answer 1 or 2." ;;
+      esac
+    done
+    fi
   elif [ "$interactive" -eq 1 ] && [ "$skip_pkgs" -ne 1 ]; then
     say
     say "ssh access to this computer (TCP port $ssh_port):"
+    if [ "$remote_ok" -eq 1 ]; then
     say "  1) no ssh server"
     say "  2) local ssh access only"
     say "  3) local and remote ssh access"
@@ -917,6 +956,18 @@ if [ -z "$ssh" ]; then
         *) say "Please answer 1, 2 or 3." ;;
       esac
     done
+    else
+    say "  1) no ssh server"
+    say "  2) local ssh access only"
+    while :; do
+      read -r -p "Choose 1 or 2 (Enter for 1): " ans_ssh < /dev/tty || ans_ssh=""
+      case "$ans_ssh" in
+        ""|1) ssh="off"; break ;;
+        2) ssh="local"; break ;;
+        *) say "Please answer 1 or 2." ;;
+      esac
+    done
+    fi
   else
     ssh="$ssh_default"
     if [ "$ssh" = "off" ] && [ "$skip_pkgs" -eq 1 ]; then warn "$ssh_off_warn"; fi
@@ -926,6 +977,7 @@ if [ -z "$api" ]; then
   if [ "$interactive" -eq 1 ]; then
     say
     say "SD API access (TCP port $api_port):"
+    if [ "$remote_ok" -eq 1 ]; then
     say "  1) no API"
     say "  2) local API access only"
     say "  3) local and remote API access"
@@ -938,6 +990,18 @@ if [ -z "$api" ]; then
         *) say "Please answer 1, 2 or 3." ;;
       esac
     done
+    else
+    say "  1) no API"
+    say "  2) local API access only"
+    while :; do
+      read -r -p "Choose 1 or 2 (Enter for 1): " ans_api < /dev/tty || ans_api=""
+      case "$ans_api" in
+        ""|1) api="off"; break ;;
+        2) api="local"; break ;;
+        *) say "Please answer 1 or 2." ;;
+      esac
+    done
+    fi
   else
     api="off"
   fi
@@ -1841,6 +1905,31 @@ if [ "$upgrade" -eq 1 ] || [ -n "${reload_dir:-}" ]; then fw_keep=1; fi
 # FW-KEEP-END
 [ "$ssh" = "open" ] && fw_open "$ssh_port" "ssh"
 [ "$api" = "open" ] && fw_open "$api_port" "the API"
+
+# 3 Dec 26 dm  S.336 (owner, 3 Dec 2026: "A helper, like Core's"): with remote access, root's firewall helper /usr/local/sbin/sd-solo-fw (tools/solo-fw.sh)
+#              and a sudoers rule that lets THIS user run exactly its six commands (open, close, show; api, ssh) and nothing else, checked by visudo before
+#              it is put in place, so remote.api / remote.ssh open and close Solo's two ports later as SD Core's verbs do.  Without remote access neither is
+#              put, and one left by an earlier install with remote access is taken out (the user's own rule; the helper stays for another user's Solo).
+#              deletesdsolo.sh removes both.  test-install-solodoors.sh runs this block.
+# SOLO-FW-HELPER-BEGIN
+solo_fw_bin=/usr/local/sbin/sd-solo-fw
+solo_fw_rule="/etc/sudoers.d/sd-solo-$(id -un)"
+if [ "${remote_ok:-0}" -eq 1 ]; then
+  solo_fw_tmp="$(mktemp)"
+  { printf '# SD Core Solo for Linux (S.336): %s may run the firewall helper for Solo'"'"'s two ports (4249, 4251), and nothing else.\n' "$(id -un)"
+    printf '%s ALL=(root) NOPASSWD: %s open api, %s open ssh, %s close api, %s close ssh, %s show api, %s show ssh\n' "$(id -un)" \
+      "$solo_fw_bin" "$solo_fw_bin" "$solo_fw_bin" "$solo_fw_bin" "$solo_fw_bin" "$solo_fw_bin"; } > "$solo_fw_tmp"
+  if sudo install -o root -g root -m 0755 "$HOME_DIR/tools/solo-fw.sh" "$solo_fw_bin" \
+     && sudo visudo -cf "$solo_fw_tmp" > /dev/null && sudo install -o root -g root -m 0440 "$solo_fw_tmp" "$solo_fw_rule"; then
+    say "Remote access: $solo_fw_bin and $solo_fw_rule ($(id -un) may run it for Solo's two ports), so remote.api and remote.ssh open the firewall."
+  else
+    warn "the firewall helper for remote access could NOT be put in place ($solo_fw_bin, $solo_fw_rule): remote.api / remote.ssh will print the command to type instead"
+  fi
+  rm -f "$solo_fw_tmp"
+elif sudo -n test -e "$solo_fw_rule" 2>/dev/null; then
+  sudo -n rm -f "$solo_fw_rule" && say "Without remote access: removed $solo_fw_rule, left by an earlier install."
+fi
+# SOLO-FW-HELPER-END
 
 # 21 Nov 26 (S.289, found on a VM): the last check types WHO and wanted its answer, so an administrator who named who in the control file's
 #   deny-verbs got a COMPLETE install that ended "FAILED at: a session as sduser did not work".  The refusal of a verb on that list is printed only inside
