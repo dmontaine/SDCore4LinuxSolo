@@ -18,6 +18,8 @@
 * 
 * 
 * START-HISTORY:
+* 3 Dec 26 dm   S.340 carried from SD Core (Windows' RELEASE_1.1 457, Windows first): BP, BP.OUT, $HOLD and $SAVEDLISTS, data and dictionary, are refused like
+*               VOC (check.essential: by name or by where the entry points); 6132 says the account needs it.
 * 11 Nov 26 dm  Solo carry of SD Core's S.73 item 3 (ef9d5946): DELETE.FILE of an N pointer deletes the file on its server and removes the pointer in the same act
 *               (delete.remote.file, messages 11527, 11528, 11532, 11534, 11535).
 * 8 Nov 26 dm   "Data part %1 is open" (6198) and "Dictionary part %1 is open" (6199) stopped with @system.return.code still 0, so a caller (the API's
@@ -268,7 +270,17 @@ delete.upcased.file:
 *   straight past this guard and take the account's VOC with it.
    locate upcase(file.name) in banned.files<1,1> setting pos then
       @system.return.code = -ER$VNF
-      stop sysmsg(6132, file.name) ;* Cannot delete system file xx
+      stop sysmsg(6132, file.name) ;* Cannot delete xx: the account needs it
+   end
+
+* 03 Dec 26 S.340 (Windows' RELEASE_1.1 457, Windows first; owner, 3 Dec 2026: "The files essential to an accounts operation (BP included) should can not
+*   be deleted unless the whole account is deleted"; the list he chose: BP, BP.OUT, $HOLD, $SAVEDLISTS and their dictionaries).  By name or by where the
+*   entry points, so a second VOC name for bp is refused too.  The whole delete is refused, data and dictionary alike, before anything is touched.
+   ess.why = ''
+   gosub check.essential
+   if ess.why # '' then
+      @system.return.code = -ER$VNF
+      stop sysmsg(6132, file.name) ;* Cannot delete xx: the account needs it
    end
 
    dummy = ospath("", os$flush.cache)
@@ -593,6 +605,40 @@ check.sdsys.file:
    repeat
    
    skip.part = (yn = 'N')
+   return
+
+* 03 Dec 26 S.340 (SD Core for Windows' RELEASE_1.1 457, Windows first; owner, 3 Dec 2026; carried from SD Core): one of the account's essential files - by
+*   its VOC name, or by a data or dictionary path that is this account's own bp, bp.out, $hold or $svlists (with or without .dic), relative or in @path.
+*   Out: ess.why.  Linux paths are compared as written (names are case-sensitive here; Windows folds them).
+check.essential:
+   ess.names = 'BP':@vm:'BP.OUT':@vm:'$HOLD':@vm:'$SAVEDLISTS'
+   ess.os = 'bp':@vm:'bp.out':@vm:'$hold':@vm:'$svlists':@vm:'bp.dic':@vm:'bp.out.dic':@vm:'$hold.dic':@vm:'$svlists.dic'
+   locate upcase(file.name) in ess.names<1,1> setting pos then
+      ess.why = 'name'
+      return
+   end
+   ess.home = @path
+   loop while len(ess.home) > 1 and ess.home[1] = '/' do ess.home = ess.home[1, len(ess.home) - 1] repeat
+   ess.paths = voc.rec<2,1> : @vm : voc.rec<3,1>
+   for ess.i = 1 to 2
+      ess.p = trim(ess.paths<1,ess.i>)
+      loop while len(ess.p) > 1 and ess.p[1] = '/' do ess.p = ess.p[1, len(ess.p) - 1] repeat
+      ess.last = ''
+      ess.n = dcount(ess.p, '/')
+      if ess.n = 1 then
+         ess.last = ess.p                                     ;* relative: in this account
+      end else
+         if ess.n > 1 then
+            if field(ess.p, '/', 1, ess.n - 1) = ess.home then ess.last = field(ess.p, '/', ess.n)
+         end
+      end
+      if ess.last # '' then
+         locate ess.last in ess.os<1,1> setting pos then
+            ess.why = 'path ' : ess.p
+            return
+         end
+      end
+   next ess.i
    return
 
    * Avoid compiler warnings

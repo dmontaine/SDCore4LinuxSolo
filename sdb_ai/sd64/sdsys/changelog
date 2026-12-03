@@ -1,6 +1,40 @@
 After LS2.0-0 - in progress
 ---------------------------
 
+3 Dec 26  DELETING A PROGRAM DELETES ITS COMPILED CODE AND CATALOG ENTRIES TOO.
+
+             What        - DELETE of a record in a program file (bp, *.bp, or one with a .out file beside it), and
+                           ALL there, also deletes its compiled program in the .out file (13051), the local catalog
+                           entries in the VOC naming it (3040) and the private catalog entry of its name (3042).  A
+                           program in the global catalog is refused outside the administrator session (13052),
+                           before anything is deleted; the administrator's delete removes the global entry too.
+             Why         - The owner, 3 Dec 2026: "deleting a program should always delete the catalog entry and
+                           compiled code", "and the voc entry if there is one".  Built in SD Core for Windows first,
+                           on his word, then SD Core for Linux.
+             Does NOT    - Touch a catalog entry of another name that runs the same program.  Not yet seen on an
+                           install.
+
+3 Dec 26  DELETE.FILE NO LONGER DELETES THE FILES YOUR ACCOUNT NEEDS.
+
+             What        - bp, bp.out, $hold and $savedlists, data and dictionary, are refused as voc and $acc
+                           are, by name or when another VOC entry points at them; nothing is deleted, and message
+                           6132 now reads "Cannot delete %1: the account needs it, so it is deleted only with the
+                           account".
+             Why         - The owner, 3 Dec 2026: "The files essential to an accounts operation (BP included)
+                           should can not be deleted unless the whole account is deleted".  Built in SD Core for
+                           Windows first, on his word, then SD Core for Linux.
+             Does NOT    - Delete a record in them.  An uninstall that deletes your data still removes them.  Not yet
+                           seen on an install.
+
+3 Dec 26  TOOL.BULK'S UNDO FILE IS NO LONGER READABLE BY OTHER USERS OF THE COMPUTER.
+
+             What        - &bulk.undo&, which holds the records a run changed as they were, is closed to every
+                           other Linux user each time a run or an undo opens it (a file made before this too); if
+                           that cannot be done, the run or the undo is refused and says why.
+             Why         - It was made readable by every local user (owner, 3 Dec 2026: undo files "only by the
+                           administrator on both Linux and Windows").
+             Does NOT    - Change what the file holds, or how a run or an undo works.  Not yet seen on an install.
+
 3 Dec 26  AN OPEN DOOR'S FIREWALL RULE COVERS EVERY NETWORK; YOU MAY CLOSE SOME AGAIN.
 
              What        - When the installer opens the API (4249) or ssh (4251) to other computers, firewalld gets
