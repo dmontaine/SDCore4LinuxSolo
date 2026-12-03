@@ -78,7 +78,7 @@ RESERVED_FOR_OVERFLOW = range(14995, 15000)
 # its only citer (S.338; Solo never had the app, and nothing in Solo printed it).  Add a number here in the change that deletes its file.
 RETIRED = {10191, 11190, 10032, 10033,
            11137, 11144, 11186, 11187, 11198, 11652, 11670, 11671, 11753, 11754, 11761, 11985, 11986, 11987,
-           11810, 11813, 11189,
+           11810, 11813, 11189, 11727,   # 11727 (SD Core's S.88 E1/E2, deleted since): 3 Dec 26 on SD Core for Windows' word (its 448, 12732)
            # Solo's own: the Solo numbers whose texts went back to SD Core's numbers (17 Nov 26, gplbld/retired-sdsys.txt), and
            # 11384, SD Core's OPTION 60 message, which Solo does not ship (9 Nov 26)
            11384, 14972, 14973, 14977, 14978, 14979, 14980, 14981, 14982, 14983, 14985, 14987, 14989, 14990, 14991, 14992, 14994}
