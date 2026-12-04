@@ -5,6 +5,10 @@
 * it and/or modify it under the terms of the GNU General Public License, version 3 or later.
 *
 * START-HISTORY:
+* 04 Dec 26 dm  S.316 (stage 7 found it; owner, 4 Dec 2026: "match core"): the view keys are Core's digits - 1 doors, 3 servers, 4 connected,
+*               5 TLS - where Solo had numbered them 1 to 4, so 3 opened Connected here and Servers in Core.  2 and 6 (Core's routes and
+*               login views) do nothing in Solo.  The header no longer describes the routes view Solo never had; the doors view's
+*               explanation says what S.336 (3 Dec) made true: installed with remote access, OPEN lets the port through the firewall.
 * 18 Nov 26 dm  S.62 P-6780: the unreachable sdsys login view is gone (do.sdsys, the view 6 cases of the list, its title and its explanation, sd.out), as in
 *               Windows Solo: Solo has no sdsys and no remote.sdsys, and nothing called it.  Behaviour unchanged.
 * 17 Nov 26 dm  S.62 P-4630 (Q9), carried from SD Core for Linux 10767826: confirm.and.run says 14172 (Making the change (a few seconds)...) on the status line before the command runs.
@@ -38,11 +42,10 @@
 *
 *   TOOL.REMOTE      (SDSYS's VOC only; the audience is the administrator, asked of the kernel before anything is read)
 *
-*   A full-screen page, in the toolkit's frame (140 columns by 43 lines at least), of six views, chosen with the keys 1 to 6:
+*   A full-screen page, in the toolkit's frame (140 columns by 43 lines at least), of four views, chosen with Core's keys 1, 3, 4 and 5 (Solo has no
+*   routes view 2 and no login view 6: one account, no sdsys; owner, 4 Dec 2026, "match core"):
 *     1  the doors     REMOTE.API and REMOTE.SSH with no keyword, which report what the machine says (the socket unit and the firewall read back, not an intention): the list is their words.
 *                      A changes the API (ON, LOCAL or OFF) and S changes ssh (ON or OFF); ON opens the firewall for other computers, and its box says so.
-*     2  routes        every USER account with the doors it has (ssh, api, files, files-write, files-admin) and the NET gate, and in words how that account can be reached.  It only
-*                      shows: the switches are TOOL.GATES's.
 *     3  servers       the SDNet servers of the servers file (!netdefs): name, host:port, the remote account and the mode, the pin shortened, the local accounts that may use it.  X deletes
 *                      the one under the cursor (DELETE.SERVER, after a box).  N defines one: the fields are asked and checked here, and the terminal is given to SET.SERVER, whose
 *                      CONNECT step shows the key the server presents and asks whether to trust it.
@@ -81,10 +84,10 @@ $include tk.h
    call $tk_keys('add', keys, 'f1', 'help', 'help', '', 1)
    call $tk_keys('add', keys, '1', 'doors', 'doors', '', 1)
    * Solo (11 Nov 26): four views.  Core's routes view (the doors of each user account) and its sdsys login view are not here: Solo has one account and no sdsys.
-   * The keys are 1 to 4; inside the program the views keep Core's numbers (1 doors, 3 servers, 4 connected, 5 TLS), so the rest of the code is Core's.
-   call $tk_keys('add', keys, '2', 'servers', 'servers', '', 1)
-   call $tk_keys('add', keys, '3', 'connected', 'connected', '', 1)
-   call $tk_keys('add', keys, '4', 'tls', 'tls', '', 1)
+   * The keys are Core's (owner, 4 Dec 2026: "match core"): 1 doors, 3 servers, 4 connected, 5 TLS; 2 and 6 are not keys here.
+   call $tk_keys('add', keys, '3', 'servers', 'servers', '', 1)
+   call $tk_keys('add', keys, '4', 'connected', 'connected', '', 1)
+   call $tk_keys('add', keys, '5', 'tls', 'tls', '', 1)
    call $tk_keys('add', keys, 'a', 'api', 'api', 'Doors', 1)
    call $tk_keys('add', keys, 's', 'ssh', 'ssh', 'Doors', 1)
    call $tk_keys('add', keys, 'x', 'delete', 'delete', 'Servers', 1)
@@ -415,7 +418,7 @@ draw.top:
    screen text s[1, tw] at tx,top.y + 2 width tw
    s = nsrv : ' SDNet server' : (if nsrv = 1 then '' else 's') : ' defined.   ' : nsess : ' session' : (if nsess = 1 then '' else 's') : ' now.'
    screen text s at tx,top.y + 3 width tw
-   screen text '1 doors  2 servers  3 connected  4 TLS   doors: A api, S ssh  servers: X delete, N new' at tx,top.y + 4 width tw
+   screen text '1 doors  3 servers  4 connected  5 TLS   doors: A api, S ssh  servers: X delete, N new' at tx,top.y + 4 width tw
    call $tk_help('mark', mk.x, mk.y, 0, 0)
    return
 
@@ -447,7 +450,7 @@ draw.detail:
    begin case
       case view = 1
          lines<-1> = 'Each door is off, local or open. OFF: there is no listener at all. LOCAL: it answers on 127.0.0.1 only, so only this computer can connect. OPEN: it answers on every address, so other computers can connect. The API is port 4249; ssh is the ssh server of SD itself, on port 4251.'
-         lines<-1> = 'The doors are your own systemd units: no sudo is used and no firewall is touched. Where a firewall is running, OPEN reaches nobody until the port is allowed, and the verb then shows the one command that allows it.'
+         lines<-1> = 'The doors are your own systemd units. Installed with remote access, OPEN lets the port through the firewall itself (ufw, or every active firewalld zone) and LOCAL and OFF take it out again. Installed without, no sudo is used and no firewall is touched: OPEN reaches nobody until the port is allowed, and the verb shows the one command that allows it.'
          lines<-1> = 'What is shown above is what is installed, read back after a change, not what this page meant. A and S offer off, local or open in a list that starts on off, show the command and run it after you answer Run.'
          lines<-1> = 'Open lets other computers reach this one; its box says so.'
       case view = 2
@@ -526,8 +529,8 @@ on.key:
          ci = nrows
          if ci < 1 then ci = 1
          gosub redraw
-      case nm >= '1' and nm <= '4' and len(nm) = 1
-         view = field('1,3,4,5', ',', nm + 0)                 ;* Solo: the keys 1 to 4 are the views Core numbers 1, 3, 4 and 5
+      case nm >= '1' and nm <= '5' and len(nm) = 1 and nm # '2'
+         view = nm + 0                                        ;* Core's view numbers and keys (owner, 4 Dec 2026: "match core"); 2 and 6 are Core's own
          ci = 1 ; ta = 0
          gosub build.rows
          gosub draw.all

@@ -1,6 +1,17 @@
 After LS2.0-0 - in progress
 ---------------------------
 
+4 Dec 26  TOOL.REMOTE'S VIEWS TAKE SD CORE'S KEYS: 1 DOORS, 3 SERVERS, 4 CONNECTED, 5 TLS.
+
+             What        - The remote access page's views were chosen with 1 to 4 (2 servers, 3 connected, 4 TLS).
+                           They now use the same digits as SD Core's page; 2 and 6, SD Core's routes and administrator
+                           login views, do nothing in Solo.  The line under the doors and the page's help say so.
+             Why         - The same key should open the same view in both products.  The owner, 4 Dec 2026: "match
+                           core".  Found by the four-version behaviour check (S.316).
+             Does NOT    - Change any view's content or what its keys do; the help's firewall sentence is also
+                           corrected to the behaviour of 3 Dec (open uses the remote-access helper when installed
+                           with remote access).
+
 3 Dec 26  REMOTE ACCESS IS CHOSEN FIRST, AND REMOTE.API / REMOTE.SSH NOW OPEN THE FIREWALL THEMSELVES.
 
              What        - The installer says first that remote access (SD's ssh or its API from other computers)
