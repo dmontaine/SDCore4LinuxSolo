@@ -92,7 +92,7 @@
   },
   "sys.releases": {
    "chunks": 1,
-   "sha256": "5132de6184539895c80d0a16a2a33a68047eb1c53fabb17f32eca25ac6caeb97"
+   "sha256": "5baa60eb2071ecbb717c867b107908ea1eb2de9dcf88c63933e5f21c1aeb633b"
   },
   "tcl.keyword": {
    "chunks": 214,
@@ -142,7 +142,7 @@
    "words": 625
   },
   "index.json": {
-   "sha256": "978bf74d8d8aec59a9d80037958bc3c1667651a5430938d0ededaddca10f459a"
+   "sha256": "0984ad214712d8cc8f2bee03beb11d72b810aa5a39998b163b00c2a6c069ea3e"
   },
   "reference/basic-functions.md": {
    "chunks": 267,
@@ -176,8 +176,8 @@
   },
   "reference/system.md": {
    "chunks": 59,
-   "sha256": "4eb2d336074b0a927b61bba4f5e978bacfd4d38dad0906b87757bd55f7d553de",
-   "words": 1137
+   "sha256": "696d538a3f9ad46aec74585cd1af5c5996b17aefc95ce38726c3bc9fc7641191",
+   "words": 1138
   },
   "reference/tcl-keywords.md": {
    "chunks": 214,
@@ -198,6 +198,6 @@
  "product": "SD Core Solo for Linux",
  "regenerate": "python3 agent-pack/mkpack.py --write",
  "release_record": "LS2.0-0",
- "rev_stamp": "LS2.0-0",
+ "rev_stamp": "LS2.0-1",
  "since_rule": "the oldest changelog section whose entry titles name the item; only names that cannot be plain English count; '-' = not found"
 }

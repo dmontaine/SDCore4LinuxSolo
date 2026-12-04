@@ -17,6 +17,8 @@
 * Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
 * 
 * START-HISTORY:
+* 04 Dec 26 SD Core for Linux Solo - SD_REV_STAMP LS2.0-1 (owner, 4 Dec 2026: "Start the release sequence"; 2.0-1 is "only a minor fix up
+*           point release"; released with SD Core LC2.0-1).
 * 11 Nov 26 SD Core for Linux Solo - SD_REV_STAMP LS2.0-0 (owner, 11 Nov 2026: "Yes, LS2.0-0 now"; before the release is
 *           cut, as SD Core for Linux moved to L2.0-0 on 2 Nov 2026; all four versions are 2.0-0 when released).
 * 02 Oct 26 SD Core for Linux Solo - SD_REV_STAMP LS1.1-3 (owner, 2 Oct 2026: "version should be
@@ -98,7 +100,7 @@
 $define MAJOR.REV      1
 $define MINOR.REV      0
 $define BUILD          2
-$define SD.REV.STAMP   "LS2.0-0"
+$define SD.REV.STAMP   "LS2.0-1"
 
 $define SD.COPYRIGHT.YEAR "2007"
 
